@@ -245,7 +245,7 @@
   .celda .sub-dato .icono{width:12px;height:12px;margin-top:2px;}
   .celda.estatus span{display:inline-block;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:11px;border:1.5px solid;border-radius:20px;padding:4px 10px;text-align:center;}
   .celda.gestion{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-  .celda.gestion select{border:1.5px solid var(--borde);border-radius:var(--radio-sm);padding:6px 8px;font-size:12px;background:#fbfcfd;max-width:130px;}
+  .celda.gestion select{border:1.5px solid var(--borde);border-radius:var(--radio-sm);padding:6px 8px;font-size:12px;background:#fbfcfd;max-width:100%;}
   .vacio{padding:34px 14px;text-align:center;color:var(--tenue);font-size:13px;grid-column:1/-1;}
   @media (max-width:900px){
     .fila{grid-template-columns:1fr;gap:2px;padding:10px 0;}
@@ -1142,9 +1142,20 @@ function filasTablero(gestionable, accionesTablero) {
         '</div>';
     }
     const e = ESTATUS[estatusVisible(r)] || ESTATUS.aceptada;
+    // El menú dice lo que está guardado en la hoja; la insignia de al lado se calcula
+    // con el reloj. Para que no se lean como si se contradijeran, la opción de siempre
+    // ('aceptada') se nombra "Automática" y trae entre paréntesis lo que el reloj dice
+    // de esta reunión ahora mismo. Las otras tres fijan el estatus a mano.
+    const etiquetaAuto = capitalizar(ESTATUS[estatusVisible(r)].etiqueta.toLowerCase());
+    const ETIQUETAS_CAMBIAR = {
+      aceptada: 'Automática (ahora: ' + etiquetaAuto + ')',
+      en_curso: 'En curso (fijo)',
+      concluida: 'Concluida (fijo)',
+      cancelada: 'Cancelada'
+    };
     const gestion = gestionable ? '<div class="celda gestion" data-et="Cambiar">' +
-      '<select data-estatus-de="' + esc(r.id) + '" aria-label="Cambiar estatus" title="Lo que diga aquí manda sobre el estatus automático">' +
-      ['aceptada','en_curso','concluida','cancelada'].map(k => '<option value="' + k + '"' + (r.estatus === k ? ' selected' : '') + '>' + ESTATUS[k].etiqueta.charAt(0) + ESTATUS[k].etiqueta.slice(1).toLowerCase() + '</option>').join('') +
+      '<select data-estatus-de="' + esc(r.id) + '" aria-label="Cambiar estatus" title="Automática deja que el reloj decida. Las demás fijan el estatus y mandan sobre el cálculo.">' +
+      ['aceptada','en_curso','concluida','cancelada'].map(k => '<option value="' + k + '"' + (r.estatus === k ? ' selected' : '') + '>' + esc(ETIQUETAS_CAMBIAR[k]) + '</option>').join('') +
       '</select>' +
       '<button class="btn-icono" data-proyeccion="' + esc(r.id) + '" title="' + (r.mostrar_proyeccion ? 'Se ve en la proyección. Clic para ocultarla.' : 'Oculta en la proyección. Clic para mostrarla.') + '">' + ic(r.mostrar_proyeccion ? 'ojo' : 'ojoNo') + '</button>' +
       '<button class="btn-icono" data-editar="' + esc(r.id) + '" title="Editar">' + ic('editar') + '</button>' +
