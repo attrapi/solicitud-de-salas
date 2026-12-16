@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agenda de salas · ATTRAPI</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234a0f24'/%3E%3Crect x='6.5' y='8.5' width='19' height='17' rx='2.6' fill='%23ffffff'/%3E%3Crect x='6.5' y='8.5' width='19' height='5' rx='2.6' fill='%23b08a2e'/%3E%3Crect x='6.5' y='11' width='19' height='2.5' fill='%23b08a2e'/%3E%3Crect x='10' y='5' width='2.6' height='6' rx='1.3' fill='%23f1f3f5'/%3E%3Crect x='19.4' y='5' width='2.6' height='6' rx='1.3' fill='%23f1f3f5'/%3E%3Crect x='9.4' y='16' width='5.4' height='2.8' rx='1.2' fill='%234a0f24'/%3E%3Crect x='17.2' y='16' width='5.4' height='2.8' rx='1.2' fill='%23ccd1d6'/%3E%3Crect x='9.4' y='20.4' width='5.4' height='2.8' rx='1.2' fill='%23ccd1d6'/%3E%3Crect x='17.2' y='20.4' width='5.4' height='2.8' rx='1.2' fill='%23b08a2e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@500;600;700;800&display=swap">
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Barlow+Condensed:wght@500;600;700;800&display=swap');
   :root{
     --vino:#4a0f24;
     --vino-2:#67152f;
@@ -117,7 +119,13 @@
   .marca-check input{width:16px;height:16px;accent-color:var(--vino);}
   .acciones-form{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;}
   .error-form{display:none;font-size:12.5px;color:#c0392b;margin-top:10px;font-weight:600;}
-  @media (max-width:620px){ .rejilla{grid-template-columns:1fr;} }
+  /* En pantallas chicas los campos van a 16px: con menos, el Safari del iPhone
+     hace zoom solo al tocarlos y deja la página agrandada. */
+  @media (max-width:620px){
+    .rejilla{grid-template-columns:1fr;}
+    .campo input,.campo select,.campo textarea{font-size:16px;}
+    .campo select{padding-right:34px;}
+  }
 
   /* ---------- Tarjetas de salas ---------- */
   .tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:18px;align-items:stretch;}
@@ -175,7 +183,9 @@
   /* ---------- Agenda del día ---------- */
   /* Sin overscroll-behavior: al llegar al tope el scroll continúa con la página. */
   .agendas-scroll{overflow:auto;max-height:460px;}
-  .agendas{display:grid;gap:12px;min-width:620px;}
+  /* El número de salas llega en --salas. Las columnas se encogen hasta donde se
+     sigan leyendo; si ya no caben, la agenda se recorre de lado. */
+  .agendas{display:grid;gap:12px;grid-template-columns:52px repeat(var(--salas,1),minmax(130px,1fr));}
   .cab-sala, .cab-hora{position:sticky;top:0;z-index:6;background:var(--surface);}
   .cab-sala{font-family:var(--fuente-tit);font-size:15px;font-weight:800;color:var(--vino);
     letter-spacing:.02em;padding:0 0 8px;border-bottom:2px solid var(--borde);text-align:center;}
@@ -184,6 +194,12 @@
   .col-horas{position:relative;height:720px;}
   .col-horas span{position:absolute;right:8px;transform:translateY(-50%);font-size:11.5px;color:var(--tenue);font-family:var(--mono);}
   .agenda{position:relative;height:720px;border-left:1px solid var(--borde);}
+  @media (max-width:620px){
+    .agendas{gap:8px;grid-template-columns:40px repeat(var(--salas,1),minmax(108px,1fr));}
+    .col-horas span{right:4px;font-size:10.5px;}
+    .cab-sala{font-size:13.5px;}
+    .bloque{font-size:11.5px;padding:4px 6px;}
+  }
   .linea{position:absolute;left:0;right:0;border-top:1px solid #eceef2;}
   .bloque{position:absolute;border-radius:5px;padding:5px 8px;font-size:12.5px;overflow:hidden;cursor:pointer;border:0;text-align:left;line-height:1.3;font-family:inherit;}
   .bloque strong{display:block;font-family:var(--mono);font-size:11.5px;}
@@ -263,11 +279,19 @@
   .kiosko .fila.encabezado .celda{font-size:clamp(10px,1vw,13px);}
   .kiosko .celda.estatus span{font-size:clamp(11px,1.05vw,15px);padding:5px 13px;}
   .kiosko-pie{margin-top:18px;text-align:center;font-size:12.5px;color:var(--tenue);}
-  /* Discreto a propósito: letras blancas sobre el fondo claro del tablero, casi no se ve.
-     Al pasar el mouse o al llegar con el tabulador sí se marca, para poder usarlo. */
-  .volver-kiosko{position:fixed;top:18px;left:18px;z-index:30;display:inline-flex;align-items:center;gap:8px;
-    background:transparent;color:#fff;border:1px solid rgba(0,0,0,.35);border-radius:999px;padding:10px 18px 10px 13px;
-    font-size:14px;font-weight:700;text-decoration:none;}
+  /* En el celular las seis columnas no caben y el texto se cortaba: cada reunión
+     se apila con su etiqueta, igual que las listas del panel. */
+  @media (max-width:900px){
+    .kiosko{padding:22px 14px 30px;}
+    .kiosko .fila{grid-template-columns:1fr;gap:2px;padding:12px 0;}
+    .kiosko .celda{padding:5px 16px;font-size:15px;}
+    .kiosko .celda.estatus span{font-size:12px;}
+    .kiosko-encab{margin-bottom:16px;}
+  }
+  /* Toma los colores de .btn, igual que la liga del formulario de solicitud:
+     letras de la casa y borde a la vista sobre el fondo claro del tablero. */
+  .volver-kiosko{position:fixed;top:18px;left:18px;z-index:30;padding:10px 16px 10px 12px;font-size:14px;}
+  /* El gris claro de .btn se confundiría con el fondo del tablero: se marca en vino. */
   .volver-kiosko:hover,.volver-kiosko:focus-visible{background:var(--vino);color:#fff;border-color:var(--vino);}
   .volver-kiosko .icono{width:20px;height:20px;}
   @media (max-width:760px){ .volver-kiosko{padding:11px;} .volver-kiosko span{display:none;} }
@@ -285,6 +309,10 @@
   .hoja-encab img{height:52px;width:auto;margin-bottom:12px;}
   .hoja-encab .t1{font-family:var(--fuente-tit);font-size:27px;font-weight:800;color:var(--vino);letter-spacing:.01em;}
   .hoja-encab .t2{font-size:13px;color:var(--suave);margin-top:4px;line-height:1.5;}
+  /* Liga para salir del formulario sin enviarlo y volver a la agenda. */
+  .volver-hoja{margin-bottom:14px;}
+  .volver-hoja .btn{padding-left:10px;}
+  .volver-hoja .icono{width:18px;height:18px;}
   .exito{text-align:center;padding:10px 0;}
   .exito .t1{font-family:var(--fuente-tit);font-size:22px;font-weight:800;color:var(--st-curso);margin-bottom:6px;}
   .exito .t2{font-size:13px;color:var(--suave);line-height:1.6;}
@@ -535,8 +563,26 @@ function aplicarDatos(d) {
     estado.areas = unicos(estado.areas.concat(estado.reservaciones.map(r => r.area)));
   }
   if (!estado.salaId && estado.salas.length) estado.salaId = estado.salas[0].id;
+  guardarCopia(d);
   return true;
 }
+/* ---------- Copia de los datos en este equipo ----------
+   Google tarda varios segundos en contestar. La última respuesta se guarda aquí
+   para dibujar la pantalla de inmediato al abrirla, y en cuanto llegan los datos
+   buenos se vuelve a dibujar. La copia se desecha si ya tiene medio día. */
+const LLAVE_DATOS = 'datosSalas';
+const VIDA_COPIA = 12 * 60 * 60 * 1000;
+function guardarCopia(d) {
+  try { localStorage.setItem(LLAVE_DATOS, JSON.stringify({ guardado: Date.now(), datos: d })); } catch (e) {}
+}
+function copiaGuardada() {
+  try {
+    const c = JSON.parse(localStorage.getItem(LLAVE_DATOS) || 'null');
+    if (!c || !c.datos || Date.now() - c.guardado > VIDA_COPIA) return null;
+    return c.datos;
+  } catch (e) { return null; }
+}
+
 /* ---------- La clave del panel se queda guardada en este equipo ----------
    Se borra con el botón "Cerrar sesión" o si deja de ser válida. */
 const LLAVE_CLAVE = 'claveSalas';
@@ -797,7 +843,7 @@ function agendasHTML() {
     return '<div class="cab-sala">' + esc(sa.nombre) +
       '<small>' + (bl ? 'No disponible' : esc(sa.capacidad) + ' lugares') + '</small></div>';
   }).join('');
-  return '<div class="agendas-scroll"><div class="agendas" style="grid-template-columns:52px repeat(' + estado.salas.length + ',1fr)">' +
+  return '<div class="agendas-scroll"><div class="agendas" style="--salas:' + estado.salas.length + '">' +
     '<div class="cab-hora"></div>' + cabeceras + horas + estado.salas.map(sa => agendaHTML(sa.id)).join('') +
     '</div></div>';
 }
@@ -907,6 +953,7 @@ function pintarSolicitud() {
   pintarSolicitud.inicializado = true;
 
   const html = '<div class="hoja">' +
+    '<div class="volver-hoja"><a class="btn" href="' + urlBase() + '" data-volver-agenda>' + ic('flecha') + 'Agenda de salas</a></div>' +
     '<div class="hoja-encab"><img src="' + LOGO + '" alt="ATTRAPI">' +
     '<div class="t1">Solicitar una sala</div>' +
     '<div class="t2">Llena este formulario y la sala te queda apartada de inmediato. Si después hubiera algún cambio, el administrador te avisa.</div></div>' +
@@ -947,6 +994,18 @@ function pintarEnviado() {
     '<div class="acciones-form" style="justify-content:center;margin-top:18px">' +
     '<a class="btn btn-vino" href="' + urlBase() + '">Ver agenda de salas</a>' +
     '<a class="btn" href="?solicitud=1">Hacer otra solicitud</a></div></div></div></div>';
+}
+
+// ¿Ya llenó algo de la solicitud? La sala y la fecha no cuentan: pueden venir
+// puestas desde la tarjeta de la sala, sin que la persona haya escrito nada.
+function solicitudConDatos() {
+  const form = document.getElementById('formSolicitud');
+  if (!form) return false;
+  return ['nombre', 'tema', 'participantes', 'num_participantes', 'areaSelect', 'areaOtro',
+    'proyectoSelect', 'proyectoOtro', 'inicio', 'fin'].some(function (n) {
+    const campo = form.querySelector('[name="' + n + '"]');
+    return !!campo && String(campo.value || '').trim() !== '';
+  });
 }
 
 // Aviso de horarios ocupados + armado de los menús de horario del formulario público.
@@ -1113,7 +1172,7 @@ function encabezadoTablero(gestionable) {
    ------------------------------------------------------------ */
 function pintarKiosko() {
   document.getElementById('raiz').innerHTML = '<div class="kiosko">' +
-    '<a class="volver-kiosko" href="' + urlBase() + '" title="Volver a la agenda de salas">' + ic('flecha') + '<span>Agenda de salas</span></a>' +
+    '<a class="btn volver-kiosko" href="' + urlBase() + '" title="Volver a la agenda de salas">' + ic('flecha') + '<span>Agenda de salas</span></a>' +
     '<div class="kiosko-logos"><img src="' + LOGO + '" alt="ATTRAPI"></div>' +
     '<div class="kiosko-encab"><div class="kiosko-tit">Agenda de salas</div><div class="kiosko-reloj" id="reloj"></div></div>' +
     '<div class="tablero-marco">' + encabezadoTablero(false) + filasTablero(false) + '</div>' +
@@ -1416,6 +1475,18 @@ document.addEventListener('click', async e => {
   const bloque = boton('data-res');
   if (bloque) { modalDetalle(bloque.getAttribute('data-res')); return; }
 
+  // Volver a la agenda desde el formulario. Si ya hay algo escrito se pregunta
+  // primero, para no perderlo por un clic de más.
+  if (t.closest && t.closest('[data-volver-agenda]')) {
+    if (solicitudConDatos()) {
+      e.preventDefault();
+      if (await confirmar('Si vuelves a la agenda se pierde lo que llevas escrito en la solicitud.', 'Sí, volver')) {
+        location.href = urlBase();
+      }
+    }
+    return;
+  }
+
   // --- panel ---
   const verClave = t.closest && t.closest('#btn-ver-clave');
   if (verClave) {
@@ -1693,7 +1764,8 @@ document.addEventListener('keydown', e => {
 //  En la agenda de salas: si nadie toca nada durante 30 segundos, la pantalla
 //  se pasa sola al tablero. Vuelve a la agenda en cuanto alguien se mueve.
 //  El tablero abierto a propósito (?tablero=1, sin &auto=1) no se mueve de ahí,
-//  para que se pueda dejar proyectado en la tele.
+//  para que se pueda dejar proyectado en la tele. En pantallas chicas (celular)
+//  no se cambia solo, para no sacar a nadie de lo que está viendo.
 const INACTIVIDAD_TABLERO = 30000;
 let ultimaActividad = Date.now();
 let ultimoX = null, ultimoY = null;
@@ -1709,7 +1781,10 @@ document.addEventListener('mousemove', function (e) {
 }, { passive: true });
 // Al volver a la pestaña se cuentan los 10 segundos desde ese momento.
 document.addEventListener('visibilitychange', function () { ultimaActividad = Date.now(); });
-if (VISTA === 'salas') {
+// En el celular no se cambia solo: ahí alguien está usando la página con la mano,
+// no es una pantalla colgada en la pared. El tablero se abre con su botón.
+const PANTALLA_GRANDE = window.matchMedia('(min-width:900px)').matches;
+if (VISTA === 'salas' && PANTALLA_GRANDE) {
   setInterval(function () {
     // Con un detalle abierto o con la pestaña en segundo plano no se cambia.
     if (document.hidden || document.getElementById('modal').innerHTML) { ultimaActividad = Date.now(); return; }
@@ -1750,8 +1825,19 @@ function ocupadoEscribiendo() {
   const salaParam = parametros.get('sala'), fechaParam = parametros.get('fecha');
   if (salaParam) estado.salaId = salaParam;
   if (fechaParam) estado.fecha = fechaParam;
-  try { await cargar(); } catch (x) { errorCarga(); return; }
-  pintar();
+  // Con la copia de la visita anterior la pantalla sale al instante; los datos
+  // de Google llegan unos segundos después y la vuelven a dibujar.
+  const copia = copiaGuardada();
+  const conCopia = !!(copia && aplicarDatos(copia));
+  if (conCopia) pintar();
+  try {
+    await cargar();
+  } catch (x) {
+    if (!conCopia) { errorCarga(); return; }
+    aviso('No se pudo conectar: estás viendo la última información guardada.');
+  }
+  // Si ya está escribiendo no se le borra el formulario: sólo se refrescan los horarios.
+  if (conCopia && ocupadoEscribiendo()) actualizarDisponibilidad(); else pintar();
 
   // Refresco automático: la pantalla de proyección cada 20 s, lo demás cada minuto.
   setInterval(async () => {
