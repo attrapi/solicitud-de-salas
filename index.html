@@ -682,8 +682,8 @@ function opcionesHorario(ocupadas, seleccionInicio, seleccionFin, minimo) {
     const pasoI = minimo !== null && minimo !== undefined && m < minimo;
     const pasoF = minimo !== null && minimo !== undefined && m <= minimo;
     const oi = horaOcupadaInicio(ocupadas, m), of = horaOcupadaFin(ocupadas, m);
-    ini += '<option value="' + v + '"' + (oi || pasoI ? ' disabled' : '') + (v === seleccionInicio ? ' selected' : '') + '>' + v + (pasoI ? ' — ya pasó' : oi ? ' — ocupado' : '') + '</option>';
-    fin += '<option value="' + v + '"' + (of || pasoF ? ' disabled' : '') + (v === seleccionFin ? ' selected' : '') + '>' + v + (pasoF ? ' — ya pasó' : of ? ' — ocupado' : '') + '</option>';
+    ini += '<option value="' + v + '"' + (oi || pasoI ? ' disabled' : '') + (v === seleccionInicio ? ' selected' : '') + '>' + v + (pasoI ? ' — no disponible' : oi ? ' — ocupado' : '') + '</option>';
+    fin += '<option value="' + v + '"' + (of || pasoF ? ' disabled' : '') + (v === seleccionFin ? ' selected' : '') + '>' + v + (pasoF ? ' — no disponible' : of ? ' — ocupado' : '') + '</option>';
   }
   return { ini: ini, fin: fin };
 }
