@@ -22,8 +22,9 @@ en el archivo:
 2. Abajo, **Propiedades de la secuencia de comandos ▸ Agregar propiedad**.
 3. Nombre: `CLAVE_ADMIN` · Valor: la clave que quieras. Guardar.
 
-Si no haces este paso, la clave es la que está escrita en `CLAVE_POR_DEFECTO`
-(`salas2026`), y conviene cambiarla. Si tu clave anterior estaba en una hoja llamada
+Este paso es obligatorio: el archivo no trae ninguna clave escrita, a propósito,
+porque vive en un repositorio público. Sin la propiedad `CLAVE_ADMIN` el panel no deja
+entrar a nadie y avisa que falta configurarla. Si tu clave estaba en una hoja llamada
 `Config`, `Configuración` o `Ajustes` en una fila que diga «clave», el script la sigue
 usando sin que tengas que hacer nada.
 

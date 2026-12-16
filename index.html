@@ -1075,12 +1075,12 @@ async function enviarSolicitud(form) {
   const area = valorConOtro(form, 'area'), proyecto = valorConOtro(form, 'proyecto');
   if (!area) return falla('Falta indicar el área.');
   if (!proyecto) return falla('Falta indicar el proyecto.');
-  if (d.fecha < hoyMx()) return falla('Esa fecha ya pasó. Elige el día de hoy o una fecha próxima.');
+  if (d.fecha < hoyMx()) return falla('Esta fecha ya no está disponible. Elige el día de hoy o una fecha próxima.');
   const i = toMin(d.inicio), f = toMin(d.fin);
   if (i === null || f === null) return falla('Falta elegir el horario de inicio y de término.');
   if (i >= f) return falla('El horario de término debe ser después del horario de inicio.');
   const minimoHoy = primerBloqueDe(d.fecha);
-  if (minimoHoy !== null && i < minimoHoy) return falla('Ese horario ya pasó. Elige uno de los siguientes.');
+  if (minimoHoy !== null && i < minimoHoy) return falla('Este horario ya no está disponible. Elige uno de los siguientes.');
   if (bloqueoDeDia(d.sala_id, d.fecha)) return falla('Esa sala no está disponible en esa fecha. Elige otra fecha o sala.');
   const choque = franjasOcupadas(d.sala_id, d.fecha).some(fr => i < fr.fin && f > fr.ini);
   if (choque) return falla('Ese horario ya está ocupado en esta sala — elige otro, o revisa arriba los horarios ya tomados.');

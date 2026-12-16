@@ -17,10 +17,12 @@
 var VERSION = 3;
 var ZONA = 'America/Mexico_City';
 
-// Clave del panel de administración. Lo mejor es guardarla en
-// Configuración del proyecto ▸ Propiedades de la secuencia de comandos,
-// con el nombre CLAVE_ADMIN. Si no, se usa la de aquí abajo.
-var CLAVE_POR_DEFECTO = 'salas2026';
+// Clave del panel de administración. NO se escribe aquí: este archivo se guarda
+// en un repositorio público, y cualquiera podría leerla. Va en el editor de Apps
+// Script, en Configuración del proyecto ▸ Propiedades de la secuencia de comandos,
+// con el nombre CLAVE_ADMIN. Sin esa propiedad (o sin una hoja de configuración
+// que la traiga), el panel no deja entrar a nadie.
+var CLAVE_POR_DEFECTO = '';
 
 // Con qué estatus entra una solicitud nueva del formulario público:
 //   'aceptada'  → la sala queda apartada de inmediato, sin que nadie la autorice.
@@ -127,7 +129,10 @@ function clave_() {
   return CLAVE_POR_DEFECTO;
 }
 function exigirClave_(d) {
-  if (String(d.clave || '') !== clave_()) throw new Error('La clave no es correcta.');
+  var buena = clave_();
+  // Sin clave configurada no se entra: antes, una clave vacía habría abierto el panel.
+  if (!buena) throw new Error('Falta configurar la clave del panel: agrega la propiedad CLAVE_ADMIN en Configuración del proyecto de Apps Script.');
+  if (String(d.clave || '') !== buena) throw new Error('La clave no es correcta.');
 }
 
 /* ============================================================
