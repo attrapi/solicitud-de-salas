@@ -507,6 +507,7 @@ const ICONOS = {
   sala:'<rect x="5" y="9.2" width="14" height="5.6" rx="2.8"/><circle cx="3.6" cy="7" r="1.5"/><circle cx="12" cy="5.4" r="1.5"/><circle cx="20.4" cy="7" r="1.5"/><circle cx="3.6" cy="17" r="1.5"/><circle cx="12" cy="18.6" r="1.5"/><circle cx="20.4" cy="17" r="1.5"/>',
   gente:'<circle cx="9" cy="8" r="3.2"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.5a3.2 3.2 0 0 1 0 6"/><path d="M17.5 20a6.3 6.3 0 0 0-2-4.6"/>',
   check:'<path d="M4 12.5 9.5 18 20 6"/>',
+  tache:'<path d="M6 6l12 12M18 6 6 18"/>',
   reloj:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
   calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   flecha:'<path d="M15 18l-6-6 6-6"/>',
@@ -1161,9 +1162,15 @@ function filasTablero(gestionable, accionesTablero) {
       '<button class="btn-icono" data-editar="' + esc(r.id) + '" title="Editar">' + ic('editar') + '</button>' +
       '<button class="btn-icono peligro" data-borrar="' + esc(r.id) + '" title="Eliminar">' + ic('basura') + '</button>' +
       '</div>' : '';
+    // Cancelar y eliminar no son lo mismo: cancelar deja el renglón en la hoja y la
+    // reunión sigue viéndose en el tablero marcada como cancelada; eliminar lo borra.
+    // Una reunión ya cancelada ofrece reactivarse en lugar de volver a cancelarse.
     const accionesAdmin = accionesTablero ? '<div class="celda acciones-admin" data-et="Administrar">' +
       '<button class="btn-icono" data-editar-tablero="' + esc(r.id) + '" title="Editar esta reunión">' + ic('editar') + '</button>' +
-      '<button class="btn-icono peligro" data-borrar="' + esc(r.id) + '" title="Eliminar esta reunión">' + ic('basura') + '</button>' +
+      (r.estatus === 'cancelada'
+        ? '<button class="btn-icono" data-reactivar-tablero="' + esc(r.id) + '" title="Reactivar: vuelve a contar como reunión programada">' + ic('check') + '</button>'
+        : '<button class="btn-icono" data-cancelar-tablero="' + esc(r.id) + '" title="Cancelar: se queda en el tablero marcada como cancelada y la sala vuelve a quedar libre">' + ic('tache') + '</button>') +
+      '<button class="btn-icono peligro" data-borrar="' + esc(r.id) + '" title="Eliminar: la borra de la hoja sin dejar rastro">' + ic('basura') + '</button>' +
       '</div>' : '';
     const gente = htmlGente(r);
     const verParticipantes = r.mostrar_participantes && gente;
@@ -1207,7 +1214,7 @@ function pintarKiosko() {
     '<div class="kiosko-encab"><div class="kiosko-tit">Agenda de salas</div><div class="kiosko-reloj" id="reloj"></div></div>' +
     '<div class="tablero-marco' + (admin ? ' con-acciones' : '') + '">' + encabezadoTablero(false, admin) + filasTablero(false, admin) + '</div>' +
     '<div class="kiosko-pie">La pantalla se actualiza sola cada 20 segundos.' +
-    (admin ? ' · Estás como administrador: puedes editar y eliminar aquí mismo. <button class="btn-enlace" id="btnSalir">Cerrar sesión</button>' : '') +
+    (admin ? ' · Estás como administrador: puedes editar, cancelar o eliminar aquí mismo. <button class="btn-enlace" id="btnSalir">Cerrar sesión</button>' : '') +
     '</div></div>';
   actualizarReloj();
 }
@@ -1577,9 +1584,30 @@ document.addEventListener('click', async e => {
     if (resp) aviso('Volvió a solicitudes pendientes.');
     await recargarYPintar(resp); return;
   }
+  // Cancelar desde el tablero: cambia el estatus, no borra nada. Como 'cancelada' no
+  // está en OCUPAN, el horario vuelve a quedar libre para quien lo quiera solicitar.
+  const cancelarT = boton('data-cancelar-tablero');
+  if (cancelarT) {
+    if (!(await confirmar('La reunión se queda en el tablero marcada como cancelada y la sala vuelve a quedar libre a esa hora.', 'Sí, cancelar'))) return;
+    const idC = cancelarT.getAttribute('data-cancelar-tablero');
+    const rc = estado.reservaciones.find(x => x.id === idC);
+    if (rc) { rc.estatus = 'cancelada'; pintar(); }
+    const respC = await enviarAdmin({ accion:'estatus', id:idC, estatus:'cancelada' });
+    if (respC) aviso('Cancelada. Sigue en el tablero como cancelada.');
+    await recargarYPintar(respC); return;
+  }
+  const reactivarT = boton('data-reactivar-tablero');
+  if (reactivarT) {
+    const idR = reactivarT.getAttribute('data-reactivar-tablero');
+    const rr = estado.reservaciones.find(x => x.id === idR);
+    if (rr) { rr.estatus = 'aceptada'; pintar(); }
+    const respR = await enviarAdmin({ accion:'estatus', id:idR, estatus:'aceptada' });
+    if (respR) aviso('Reunión reactivada.');
+    await recargarYPintar(respR); return;
+  }
   const borrar = boton('data-borrar');
   if (borrar) {
-    if (!(await confirmar('Esto borra la reservación de la hoja de cálculo y no se puede deshacer.', 'Sí, eliminar'))) return;
+    if (!(await confirmar('Esto borra la reservación de la hoja de cálculo y no se puede deshacer. Si la reunión sólo no se va a llevar a cabo, mejor cancélala: así queda el registro.', 'Sí, eliminar'))) return;
     const idB = borrar.getAttribute('data-borrar');
     estado.reservaciones = estado.reservaciones.filter(x => x.id !== idB); pintar();
     const resp = await enviarAdmin({ accion:'eliminar', id:idB });
