@@ -110,6 +110,8 @@
   .campo input:focus,.campo select:focus,.campo textarea:focus{border-color:var(--vino-2);background:#fff;}
   .campo textarea{resize:vertical;min-height:88px;}
   .campo .pista{font-size:11.5px;color:var(--tenue);}
+  /* Campo de usuario que el navegador sí ve, para poder guardar la clave. */
+  .campo-oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
   .caja-clave{position:relative;}
   .caja-clave input{padding-right:44px;}
   .ver-clave{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;
@@ -275,6 +277,10 @@
   .kiosko .fila.encabezado{border-radius:14px 14px 0 0;}
   .kiosko .fila:last-child{border-radius:0 0 14px 14px;}
   .kiosko .fila{grid-template-columns:1.1fr 1.1fr 1.1fr 1.5fr 1.2fr 1fr;}
+  /* Con sesión de administrador se agrega la columna de editar y eliminar. */
+  .kiosko .con-acciones .fila{grid-template-columns:1.1fr 1.1fr 1.1fr 1.5fr 1.2fr 1fr auto;}
+  .celda.acciones-admin{display:flex;align-items:center;gap:8px;justify-content:flex-end;}
+  .btn-enlace{background:none;border:0;padding:0;color:var(--vino);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;}
   .kiosko .celda{padding:16px 20px;font-size:clamp(13px,1.35vw,20px);}
   .kiosko .fila.encabezado .celda{font-size:clamp(10px,1vw,13px);}
   .kiosko .celda.estatus span{font-size:clamp(11px,1.05vw,15px);padding:5px 13px;}
@@ -283,7 +289,8 @@
      se apila con su etiqueta, igual que las listas del panel. */
   @media (max-width:900px){
     .kiosko{padding:22px 14px 30px;}
-    .kiosko .fila{grid-template-columns:1fr;gap:2px;padding:12px 0;}
+    .kiosko .fila,.kiosko .con-acciones .fila{grid-template-columns:1fr;gap:2px;padding:12px 0;}
+    .celda.acciones-admin{justify-content:flex-start;padding-top:8px;}
     .kiosko .celda{padding:5px 16px;font-size:15px;}
     .kiosko .celda.estatus span{font-size:12px;}
     .kiosko-encab{margin-bottom:16px;}
@@ -1096,7 +1103,9 @@ async function enviarSolicitud(form) {
 /* ------------------------------------------------------------
    TABLERO · filas compartidas por el panel y la proyección
    ------------------------------------------------------------ */
-function filasTablero(gestionable) {
+// accionesTablero: columna con editar y eliminar al final de cada renglón, para
+// cuando el tablero lo está viendo alguien que ya entró como administrador.
+function filasTablero(gestionable, accionesTablero) {
   const bloqueosFila = estado.bloqueos
     .filter(b => gestionable || b.mostrar_tablero)
     .reduce((acc, b) => acc.concat(b.fechas.map(f => ({ esBloqueo:true, bloqueoId:b.id, sala_id:b.sala_id, fecha:f, inicio:b.inicio, fin:b.fin, motivo:b.motivo, descripcion:b.descripcion, mostrar_tablero:b.mostrar_tablero }))), []);
@@ -1129,6 +1138,7 @@ function filasTablero(gestionable) {
         '<div class="celda" data-et="Proyecto">—</div>' +
         '<div class="celda estatus" data-et="Estatus"><span style="color:var(--st-cancelada);border-color:var(--st-cancelada)">BLOQUEADA</span>' +
           (gestionable ? '<div class="sub-dato">' + ic('info') + 'Se administra abajo, en “Bloquear fechas”.</div>' : '') + '</div>' +
+        (accionesTablero ? '<div class="celda acciones-admin"></div>' : '') +
         '</div>';
     }
     const e = ESTATUS[estatusVisible(r)] || ESTATUS.aceptada;
@@ -1139,6 +1149,10 @@ function filasTablero(gestionable) {
       '<button class="btn-icono" data-proyeccion="' + esc(r.id) + '" title="' + (r.mostrar_proyeccion ? 'Se ve en la proyección. Clic para ocultarla.' : 'Oculta en la proyección. Clic para mostrarla.') + '">' + ic(r.mostrar_proyeccion ? 'ojo' : 'ojoNo') + '</button>' +
       '<button class="btn-icono" data-editar="' + esc(r.id) + '" title="Editar">' + ic('editar') + '</button>' +
       '<button class="btn-icono peligro" data-borrar="' + esc(r.id) + '" title="Eliminar">' + ic('basura') + '</button>' +
+      '</div>' : '';
+    const accionesAdmin = accionesTablero ? '<div class="celda acciones-admin" data-et="Administrar">' +
+      '<button class="btn-icono" data-editar-tablero="' + esc(r.id) + '" title="Editar esta reunión">' + ic('editar') + '</button>' +
+      '<button class="btn-icono peligro" data-borrar="' + esc(r.id) + '" title="Eliminar esta reunión">' + ic('basura') + '</button>' +
       '</div>' : '';
     const gente = htmlGente(r);
     const verParticipantes = r.mostrar_participantes && gente;
@@ -1156,28 +1170,34 @@ function filasTablero(gestionable) {
       '<div class="celda" data-et="Proyecto">' + esc(r.proyecto || '—') + '</div>' +
       '<div class="celda estatus" data-et="Estatus"><span style="color:' + e.color + ';border-color:' + e.color + '">' + e.etiqueta + '</span>' +
         (gestionable && !r.mostrar_proyeccion ? '<div class="sub-dato">' + ic('ojoNo') + 'Oculta en proyección</div>' : '') + '</div>' +
-      gestion +
+      gestion + accionesAdmin +
       '</div>';
   }).join('');
 }
-function encabezadoTablero(gestionable) {
+function encabezadoTablero(gestionable, accionesTablero) {
   return '<div class="fila encabezado">' +
     '<div class="celda">Fecha / Horario</div><div class="celda">Sala</div><div class="celda">Área</div>' +
     '<div class="celda">Título de la reunión</div><div class="celda">Proyecto</div><div class="celda">Estatus</div>' +
-    (gestionable ? '<div class="celda">Cambiar</div>' : '') + '</div>';
+    (gestionable ? '<div class="celda">Cambiar</div>' : '') +
+    (accionesTablero ? '<div class="celda">Administrar</div>' : '') + '</div>';
 }
 
 /* ------------------------------------------------------------
    VISTA PROYECCIÓN  (?tablero=1)
    ------------------------------------------------------------ */
 function pintarKiosko() {
+  // Si en este equipo ya se entró al panel, el tablero deja editar y eliminar sin
+  // tener que ir al panel. En la pantalla de la pared nunca aparece, porque ahí
+  // nadie escribió la clave.
+  const admin = !!estado.clave;
   document.getElementById('raiz').innerHTML = '<div class="kiosko">' +
     '<a class="btn volver-kiosko" href="' + urlBase() + '" title="Volver a la agenda de salas">' + ic('flecha') + '<span>Agenda de salas</span></a>' +
-    '<div class="kiosko-logos"><img src="' + LOGO + '" alt="ATTRAPI"></div>' +
+    '<div class="kiosko-logos"><img src="' + LOGO + '" alt="ATTRAPI" id="logo-attrapi" title="Agencia de Trenes y Transporte Público Integrado"></div>' +
     '<div class="kiosko-encab"><div class="kiosko-tit">Agenda de salas</div><div class="kiosko-reloj" id="reloj"></div></div>' +
-    '<div class="tablero-marco">' + encabezadoTablero(false) + filasTablero(false) + '</div>' +
-    '<div class="kiosko-pie">La pantalla se actualiza sola cada 20 segundos.</div>' +
-    '</div>';
+    '<div class="tablero-marco' + (admin ? ' con-acciones' : '') + '">' + encabezadoTablero(false, admin) + filasTablero(false, admin) + '</div>' +
+    '<div class="kiosko-pie">La pantalla se actualiza sola cada 20 segundos.' +
+    (admin ? ' · Estás como administrador: puedes editar y eliminar aquí mismo. <button class="btn-enlace" id="btnSalir">Cerrar sesión</button>' : '') +
+    '</div></div>';
   actualizarReloj();
 }
 function actualizarReloj() {
@@ -1286,7 +1306,8 @@ function pintarAccesoAdmin() {
     '<div class="hoja-encab"><img src="' + LOGO + '" alt="ATTRAPI">' +
     '<div class="t1">Acceso del administrador</div>' +
     '<div class="t2">Esta pantalla sólo la usa quien administra las salas. La clave se queda guardada en este equipo hasta que cierres sesión.</div></div>' +
-    '<div class="panel"><form id="formClave">' +
+    '<div class="panel"><form id="formClave" action="?admin=1" method="post">' +
+    '<input class="campo-oculto" type="text" name="usuario" value="Agenda de salas · administrador" autocomplete="username" readonly tabindex="-1" aria-hidden="true">' +
     '<div class="campo"><label for="campo-clave">Clave</label><div class="caja-clave">' +
     '<input id="campo-clave" type="password" name="clave" required autofocus autocomplete="current-password">' +
     '<button type="button" class="ver-clave" id="btn-ver-clave" aria-label="Mostrar la contraseña" title="Mostrar la contraseña">' + ic('ojo') + '</button>' +
@@ -1508,6 +1529,10 @@ document.addEventListener('click', async e => {
   if (t.id === 'btnQuitarFiltro') { estado.desde = ''; estado.hasta = ''; pintarAdmin(); return; }
   if (t.id === 'btnNuevoBloqueo') { estado.editandoItem = null; estado.formAbierto = 'bloqueo'; pintarAdmin(); return; }
 
+  // Desde el tablero: abre el panel ya con esa reunión lista para editar.
+  const editarT = boton('data-editar-tablero');
+  if (editarT) { location.href = urlBase() + '?admin=1&editar=' + encodeURIComponent(editarT.getAttribute('data-editar-tablero')); return; }
+
   const editar = boton('data-editar');
   if (editar) { estado.editandoId = editar.getAttribute('data-editar'); estado.formAbierto = 'reservacion'; pintarAdmin(); window.scrollTo(0, 0); return; }
 
@@ -1545,7 +1570,7 @@ document.addEventListener('click', async e => {
   if (borrar) {
     if (!(await confirmar('Esto borra la reservación de la hoja de cálculo y no se puede deshacer.', 'Sí, eliminar'))) return;
     const idB = borrar.getAttribute('data-borrar');
-    estado.reservaciones = estado.reservaciones.filter(x => x.id !== idB); pintarAdmin();
+    estado.reservaciones = estado.reservaciones.filter(x => x.id !== idB); pintar();
     const resp = await enviarAdmin({ accion:'eliminar', id:idB });
     if (resp) aviso('Eliminada.');
     await recargarYPintar(resp); return;
@@ -1661,7 +1686,9 @@ document.addEventListener('submit', async e => {
       if (!r.ok) { falla(r.error || 'La clave no es correcta.'); btn.disabled = false; return; }
       estado.clave = clave;
       recordarClave(clave);
-      await recargarYPintar();
+      // Se recarga la página en vez de redibujar: así el navegador ve que el
+      // acceso salió bien y ofrece guardar la clave en su administrador.
+      location.href = urlBase() + '?admin=1';
     } catch (x) { falla('No se pudo conectar. Intenta de nuevo.'); btn.disabled = false; }
     return;
   }
@@ -1825,6 +1852,9 @@ function ocupadoEscribiendo() {
   const salaParam = parametros.get('sala'), fechaParam = parametros.get('fecha');
   if (salaParam) estado.salaId = salaParam;
   if (fechaParam) estado.fecha = fechaParam;
+  // Llega del botón de editar del tablero.
+  const editarParam = parametros.get('editar');
+  if (editarParam) { estado.editandoId = editarParam; estado.formAbierto = 'reservacion'; }
   // Con la copia de la visita anterior la pantalla sale al instante; los datos
   // de Google llegan unos segundos después y la vuelven a dibujar.
   const copia = copiaGuardada();
