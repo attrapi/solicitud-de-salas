@@ -134,17 +134,25 @@ function exigirClave_(d) {
    Hojas: las encuentra, las crea y les completa las columnas
    ============================================================ */
 // Cada ejecución revisa las columnas de una hoja una sola vez.
-var _hojas = {};
+var _hojas = {}, _libro = null, _lista = null;
+function libro_() {
+  if (!_libro) _libro = SpreadsheetApp.getActiveSpreadsheet();
+  return _libro;
+}
+function hojasDelLibro_() {
+  if (!_lista) _lista = libro_().getSheets();
+  return _lista;
+}
 function hoja_(llave) {
   if (_hojas[llave]) return _hojas[llave];
   var esq = ESQUEMAS[llave];
-  var libro = SpreadsheetApp.getActiveSpreadsheet();
-  var hojas = libro.getSheets(), sh = null;
+  var libro = libro_();
+  var hojas = hojasDelLibro_(), sh = null;
   for (var i = 0; i < hojas.length && !sh; i++) {
     if (esq.alias.indexOf(norm_(hojas[i].getName())) !== -1) sh = hojas[i];
   }
   var recienCreada = false;
-  if (!sh) { sh = libro.insertSheet(esq.nombre); recienCreada = true; }
+  if (!sh) { sh = libro.insertSheet(esq.nombre); recienCreada = true; _lista = null; }
   asegurarColumnas_(sh, esq);
   if (recienCreada && SEMILLAS[llave]) {
     sh.getRange(2, 1, SEMILLAS[llave].length, SEMILLAS[llave][0].length).setValues(SEMILLAS[llave]);
@@ -158,6 +166,7 @@ function asegurarColumnas_(sh, esq) {
   var faltan = [];
   esq.cols.forEach(function (c) { if (encabezados.indexOf(c) === -1) faltan.push(c); });
   var vacia = encabezados.join('') === '';
+  var huboCambio = vacia || faltan.length > 0;
   if (vacia) {
     sh.getRange(1, 1, 1, esq.cols.length).setValues([esq.cols]).setFontWeight('bold');
     sh.setFrozenRows(1);
@@ -168,10 +177,13 @@ function asegurarColumnas_(sh, esq) {
     encabezados = encabezados.concat(faltan);
   }
   // Las fechas y horas se guardan como texto, para que la hoja no las convierta sola.
-  (esq.texto || []).forEach(function (c) {
-    var i = encabezados.indexOf(c);
-    if (i !== -1) sh.getRange(1, i + 1, Math.max(sh.getMaxRows(), 2), 1).setNumberFormat('@');
-  });
+  // Sólo hace falta al crear la hoja o al agregarle columnas: el formato se queda puesto.
+  if (huboCambio) {
+    (esq.texto || []).forEach(function (c) {
+      var i = encabezados.indexOf(c);
+      if (i !== -1) sh.getRange(1, i + 1, Math.max(sh.getMaxRows(), 2), 1).setNumberFormat('@');
+    });
+  }
   return encabezados;
 }
 function encabezados_(sh) {
@@ -259,6 +271,35 @@ function leerBloqueos_() {
   }).filter(function (b) { return b.id && b.sala_id; });
 }
 
+/* ------------------------------------------------------------
+   Copia rápida de la respuesta (caché del proyecto)
+   ------------------------------------------------------------
+   Leer las cinco hojas tarda varios segundos. La respuesta se guarda medio
+   minuto, así que las visitas seguidas salen de inmediato. Cada cambio del
+   panel y cada solicitud nueva la vuelven a escribir o la borran, para que
+   nadie alcance a ver datos viejos. */
+var CACHE_LLAVE = 'datos_v' + VERSION, CACHE_SEG = 30;
+function cacheLeer_() {
+  try { return CacheService.getScriptCache().get(CACHE_LLAVE); } catch (x) { return null; }
+}
+function cacheGuardar_(texto) {
+  try { CacheService.getScriptCache().put(CACHE_LLAVE, texto, CACHE_SEG); } catch (x) {}
+}
+function cacheBorrar_() {
+  try { CacheService.getScriptCache().remove(CACHE_LLAVE); } catch (x) {}
+}
+function salidaJSON_(texto) {
+  return ContentService.createTextOutput(texto).setMimeType(ContentService.MimeType.JSON);
+}
+// Arma la respuesta normal leyendo las hojas y deja la copia al día.
+function datosJSON_() {
+  var out = datos_();
+  out.ok = true;
+  var texto = JSON.stringify(out);
+  cacheGuardar_(texto);
+  return texto;
+}
+
 // Todo lo que la página necesita para dibujarse.
 function datos_() {
   return {
@@ -269,9 +310,10 @@ function datos_() {
 // Las acciones del panel devuelven ya los datos nuevos, para que la página no
 // tenga que volver a preguntar por ellos en un segundo viaje.
 function listo_(extra) {
-  var out = datos_();
-  out.ok = true;
-  if (extra) Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+  var texto = datosJSON_();
+  if (!extra) return salidaJSON_(texto);
+  var out = JSON.parse(texto);
+  Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
   return json_(out);
 }
 
@@ -286,6 +328,8 @@ function doGet(e) {
         hojas: libro.getSheets().map(function (s) { return { nombre: s.getName(), filas: s.getLastRow(), columnas: encabezados_(s) }; })
       });
     }
+    var copia = cacheLeer_();
+    if (copia) return salidaJSON_(copia);
     return listo_();
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -401,6 +445,7 @@ function accionSolicitar_(d) {
   });
   aprender_('areas', d.area);
   aprender_('proyectos', d.proyecto);
+  cacheBorrar_();   // la próxima consulta vuelve a leer la hoja, ya con esta reunión
   return json_({ ok: true, id: id });
 }
 
