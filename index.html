@@ -220,6 +220,16 @@
 
   /* ---------- Tablero ---------- */
   .tablero-marco{border-radius:var(--radio-sm);border:1px solid #d9dee3;}
+  .mes-pasado{border-bottom:1px solid var(--borde);background:#fafbfc;}
+  .mes-pasado>summary{cursor:pointer;padding:10px 14px;font-size:12.5px;font-weight:700;color:var(--suave);
+    display:flex;align-items:center;gap:8px;list-style:none;}
+  .mes-pasado>summary::-webkit-details-marker{display:none;}
+  .mes-pasado>summary::before{content:'';width:0;height:0;border-left:5px solid currentColor;
+    border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s;}
+  .mes-pasado[open]>summary::before{transform:rotate(90deg);}
+  .mes-pasado>summary:hover{color:var(--vino);background:#f3f5f7;}
+  .mes-pasado[open]>summary{border-bottom:1px solid var(--borde);}
+  .mes-pasado .fila{background:#fff;}
   .fila.encabezado{border-radius:3px 3px 0 0;}
   .fila:last-child{border-radius:0 0 3px 3px;}
   /* Globo con los nombres: aparece al pasar el mouse sobre el número de personas. */
@@ -381,7 +391,9 @@ const VISTA = parametros.has('tablero') ? 'tablero'
 const estado = {
   backendNuevo: false, salas: [], reservaciones: [], proyectos: [], areas: [], bloqueos: [], sugeridos: [],
   salaId: null, fecha: hoyMx(), clave: '',
-  editandoId: null, formAbierto: '', editandoItem: null, desde: '', hasta: '', enviado: false
+  editandoId: null, formAbierto: '', editandoItem: null, desde: '', hasta: '', enviado: false,
+  // Qué meses ya pasados dejó abiertos el administrador, para no cerrárselos al repintar.
+  mesesAbiertos: {}
 };
 
 /* ------------------------------------------------------------
@@ -431,6 +443,12 @@ function fmtFecha(iso) {
   return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : (iso || '—');
 }
 function capitalizar(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+// Recibe los primeros siete caracteres de una fecha ISO ('2026-11') y devuelve "Noviembre 2026".
+function nombreMes(ym) {
+  const p = String(ym || '').split('-');
+  return p.length < 2 ? String(ym || '') : capitalizar(MESES[Number(p[1]) - 1] || p[1]) + ' ' + p[0];
+}
 function fechaLarga(f) {
   const p = String(f || '').split('-');
   if (p.length !== 3) return f || '';
@@ -838,13 +856,18 @@ function pintarSalas() {
 function agendasHTML() {
   const total = (HORA_MAX - HORA_MIN) * 60;
   let horas = '<div class="col-horas">';
+  // La columna mide 720 px para esas 12 horas, o sea un píxel por minuto. A menos de
+  // 18 minutos de distancia, la etiqueta de la hora en punto y la de "ahora" se
+  // encimarían (se leía "17:00" revuelto con "17:11"), así que se esconde la de la
+  // hora: la que importa es la de ahora, y la raya sigue marcando dónde va.
+  const mAhora = estado.fecha === hoyMx() ? minutosAhoraMx() - HORA_MIN * 60 : null;
+  const marcaVisible = mAhora !== null && mAhora >= 0 && mAhora <= total;
   for (let h = HORA_MIN; h <= HORA_MAX; h++) {
-    horas += '<span style="top:' + ((h - HORA_MIN) * 60 / total * 100) + '%">' + String(h).padStart(2, '0') + ':00</span>';
+    const mh = (h - HORA_MIN) * 60;
+    if (marcaVisible && Math.abs(mh - mAhora) < 18) continue;
+    horas += '<span style="top:' + (mh / total * 100) + '%">' + String(h).padStart(2, '0') + ':00</span>';
   }
-  if (estado.fecha === hoyMx()) {
-    const m = minutosAhoraMx() - HORA_MIN * 60;
-    if (m >= 0 && m <= total) horas += '<span class="marca-ahora" style="top:' + (m / total * 100) + '%">' + aHora(minutosAhoraMx()) + '</span>';
-  }
+  if (marcaVisible) horas += '<span class="marca-ahora" style="top:' + (mAhora / total * 100) + '%">' + aHora(minutosAhoraMx()) + '</span>';
   horas += '</div>';
   const cabeceras = estado.salas.map(sa => {
     const bl = bloqueoDeDia(sa.id, estado.fecha);
@@ -1127,7 +1150,7 @@ function filasTablero(gestionable, accionesTablero) {
       ((gestionable && (estado.desde || estado.hasta)) ? 'No hay reuniones en ese rango de fechas.' : 'No hay reuniones programadas por el momento.') +
       '</div></div>';
   }
-  return lista.map(r => {
+  const pintaFila = r => {
     const horario = (r.inicio || r.fin) ? esc(r.inicio || '—') + ' – ' + esc(r.fin || '—') : 'Todo el día';
     if (r.esBloqueo) {
       return '<div class="fila bloqueada">' +
@@ -1190,7 +1213,27 @@ function filasTablero(gestionable, accionesTablero) {
         (gestionable && !r.mostrar_proyeccion ? '<div class="sub-dato">' + ic('ojoNo') + 'Oculta en proyección</div>' : '') + '</div>' +
       gestion + accionesAdmin +
       '</div>';
-  }).join('');
+  };
+
+  // El panel sí muestra lo que ya pasó, y esa lista no deja de crecer. Cada mes
+  // terminado se guarda doblado, con su cuenta a la vista, y se abre con un clic.
+  // El tablero público no entra aquí: ahí ya se filtró todo lo anterior a hoy.
+  if (!gestionable) return lista.map(pintaFila).join('');
+  const hoyCorte = hoyMx();
+  const pasadas = lista.filter(r => r.fecha < hoyCorte);
+  const vigentes = lista.filter(r => r.fecha >= hoyCorte);
+  const meses = [];
+  pasadas.forEach(r => {
+    const llave = String(r.fecha).slice(0, 7);
+    let grupo = meses[meses.length - 1];
+    if (!grupo || grupo.llave !== llave) { grupo = { llave:llave, filas:[] }; meses.push(grupo); }
+    grupo.filas.push(r);
+  });
+  return meses.map(g => '<details class="mes-pasado" data-mes="' + esc(g.llave) + '"' +
+      (estado.mesesAbiertos[g.llave] ? ' open' : '') + '><summary>' + esc(nombreMes(g.llave)) + ' · ' +
+      g.filas.length + (g.filas.length === 1 ? ' reunión que ya pasó' : ' reuniones que ya pasaron') +
+      '</summary>' + g.filas.map(pintaFila).join('') + '</details>').join('') +
+    vigentes.map(pintaFila).join('');
 }
 function encabezadoTablero(gestionable, accionesTablero) {
   return '<div class="fila encabezado">' +
@@ -1505,6 +1548,14 @@ async function recargarYPintar(respuesta) {
 document.addEventListener('click', async e => {
   const t = e.target;
   const boton = sel => t.closest('[' + sel + ']');
+  // Meses doblados del tablero: el navegador los abre y cierra solo; aquí nada más se
+  // apunta cómo quedaron, para que el siguiente repintado no se los cierre en la cara.
+  const resumenMes = t.closest && t.closest('.mes-pasado > summary');
+  if (resumenMes) {
+    const det = resumenMes.parentElement;
+    estado.mesesAbiertos[det.getAttribute('data-mes')] = !det.open;
+    return;
+  }
 
   // cerrar modal
   if (t.hasAttribute && t.hasAttribute('data-cerrar') && (t.tagName === 'BUTTON' || t.classList.contains('fondo-modal'))) {
