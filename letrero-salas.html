@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Salas de junta · Letrero para imprimir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<style>
+  /* Hoja tamaño carta, vertical. Pensada para imprimirse tal cual: márgenes de 12 mm
+     y nada de fondos de color grandes, para no gastar tinta ni depender del sangrado. */
+  @page { size: letter portrait; margin: 12mm; }
+  :root{
+    --vino:#4a0f24; --oro:#b08a2e; --tinta:#1b2430; --suave:#5b6b7c; --borde:#dbe1e6;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;
+    color:var(--tinta); background:#fff;
+    width:192mm; min-height:255mm; margin:0 auto; padding:0;
+    display:flex; flex-direction:column;
+  }
+  /* --- Encabezado: logo y título --- */
+  .encab{display:flex;align-items:center;gap:16px;border-bottom:3px solid var(--vino);padding-bottom:10px;}
+  .encab img{height:22mm;width:auto;}
+  .encab .texto{flex:1;}
+  .ceja{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--oro);font-size:12pt;line-height:1;}
+  .encab h1{font-family:'Barlow Condensed',sans-serif;font-weight:800;color:var(--vino);
+    font-size:34pt;line-height:1;margin:3px 0 0;letter-spacing:-.01em;}
+  .encab .sub{color:var(--suave);font-size:11pt;margin-top:4px;}
+
+  /* --- Bloque del código --- */
+  .codigo{display:flex;align-items:center;gap:18px;margin:14px 0 4px;
+    border:1.5px solid var(--borde);border-radius:10px;padding:14px 18px;}
+  .codigo img{width:70mm;height:70mm;display:block;}
+  .codigo .lado{flex:1;}
+  .codigo h2{font-family:'Barlow Condensed',sans-serif;font-weight:800;color:var(--vino);
+    font-size:27pt;line-height:1.05;margin:0 0 10px;}
+  .codigo p{margin:0 0 10px;font-size:13.5pt;line-height:1.38;}
+  .codigo .liga{font-size:11.5pt;color:var(--suave);word-break:break-all;}
+  .codigo .liga b{color:var(--vino);}
+  .sello{display:inline-block;background:var(--vino);color:#fff;font-family:'Barlow Condensed',sans-serif;
+    font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:10.5pt;
+    padding:4px 10px;border-radius:999px;margin-bottom:8px;}
+
+  /* --- Los cinco puntos --- */
+  .puntos{margin-top:18px;flex:1;}
+  .puntos h3{font-family:'Barlow Condensed',sans-serif;font-weight:700;color:var(--vino);
+    font-size:19pt;margin:0 0 10px;letter-spacing:.02em;text-transform:uppercase;}
+  ol{list-style:none;margin:0;padding:0;}
+  ol li{display:flex;gap:14px;padding:13px 0;border-top:1px solid var(--borde);}
+  ol li:first-of-type{border-top:0;padding-top:2px;}
+  .num{flex:0 0 auto;width:10mm;height:10mm;border-radius:50%;background:var(--vino);color:#fff;
+    font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15pt;
+    display:flex;align-items:center;justify-content:center;line-height:1;}
+  .txt{font-size:13.5pt;line-height:1.42;}
+  .txt b{color:var(--vino);}
+
+  /* --- Pie --- */
+  .pie{border-top:2px solid var(--vino);margin-top:10px;padding-top:7px;
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    font-size:10pt;color:var(--suave);}
+  .pie .dir{font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--vino);font-size:10pt;white-space:nowrap;flex:0 0 auto;}
+</style>
+</head>
+<body>
+
+  <div class="encab">
+    <img src="logos/logo_attrapi.png" alt="ATTRAPI">
+    <div class="texto">
+      <div class="ceja">Agencia de Trenes y Transporte Público Integrado</div>
+      <h1>Salas de junta</h1>
+      <div class="sub">Dirección de Procesos Administrativos de Construcción</div>
+    </div>
+  </div>
+
+  <div class="codigo">
+    <img src="qr-agenda-de-salas.png" alt="Código QR de la agenda de salas">
+    <div class="lado">
+      <div class="sello">Apártala desde tu celular</div>
+      <h2>Escanea con la cámara de tu celular</h2>
+      <p>Vas a ver las tres salas, quién las tiene apartadas hoy y a qué hora están libres. Desde ahí mismo puedes apartar la que necesites.</p>
+      <div class="liga">O entra directo a<br><b>attrapi.github.io/solicitud-de-salas</b></div>
+    </div>
+  </div>
+
+  <div class="puntos">
+    <h3>Lo que hay que saber</h3>
+    <ol>
+      <li><span class="num">1</span><span class="txt"><b>Escanea y listo: no necesitas usuario ni contraseña.</b> El código te abre la agenda en el celular. Ahí ves las tres salas, quién las tiene apartadas hoy y a qué hora están libres.</span></li>
+      <li><span class="num">2</span><span class="txt"><b>La sala se aparta sola.</b> No hay que pedirle permiso a nadie ni esperar aprobación: en cuanto mandas la solicitud, el horario queda tuyo y aparece en el tablero.</span></li>
+      <li><span class="num">3</span><span class="txt"><b>Sólo puedes apartar horarios libres.</b> Los que ya están ocupados ni siquiera aparecen en la lista, así que no hay manera de encimarte con alguien. Si no ves el horario que querías, es que ya está tomado.</span></li>
+      <li><span class="num">4</span><span class="txt"><b>Tienes 15 minutos de tolerancia.</b> Si a los 15 minutos de la hora que apartaste nadie llegó, la sala se da por libre y alguien más la puede ocupar. Avisa a quien administra para que la cancele.</span></li>
+      <li><span class="num">5</span><span class="txt"><b>Si ya no la vas a usar, avisa para cancelarla.</b> Una sala apartada y vacía le quita el lugar a quien sí la necesitaba. Cancelarla la deja libre de inmediato para los demás.</span></li>
+    </ol>
+  </div>
+
+  <div class="pie">
+    <span class="dir">Salas Periférico · Flores 1 · Flores 2</span>
+    <span>La agenda se actualiza sola. Lo que apartes se ve al momento en la pantalla del pasillo.</span>
+  </div>
+
+</body>
+</html>
