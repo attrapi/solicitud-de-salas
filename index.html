@@ -190,6 +190,8 @@
     letter-spacing:.02em;padding:0 0 8px;border-bottom:2px solid var(--borde);text-align:center;}
   .cab-sala small{display:block;font-family:var(--fuente);font-size:11px;font-weight:600;color:var(--tenue);
     letter-spacing:.04em;text-transform:uppercase;margin-top:2px;}
+  .cab-sala small.bloqueada{display:inline-block;margin-top:4px;background:#fdeceb;color:#a33225;
+    font-weight:800;border-radius:999px;padding:3px 10px;letter-spacing:.06em;}
   .col-horas{position:relative;height:720px;}
   .col-horas span{position:absolute;right:8px;transform:translateY(-50%);font-size:11.5px;color:var(--tenue);font-family:var(--mono);}
   .agenda{position:relative;height:720px;border-left:1px solid var(--borde);}
@@ -215,6 +217,18 @@
   .bloque .interior b{display:block;font-weight:700;}
   .bloque .interior small{display:block;font-size:11.5px;opacity:.85;}
   .bloque.pendiente .franja,.bloque.bloqueo .franja{background:rgba(0,0,0,.13);}
+  /* Sala bloqueada el día entero: antes no se dibujaba nada en la columna (sólo
+     los bloqueos con horario llegaban aquí) y lo único que avisaba era el "No
+     disponible" chiquito del encabezado. Ahora el bloqueo tapa la columna
+     completa, con el letrero repetido para que se vea sin importar por dónde
+     vaya el scroll. */
+  .bloque.todo-el-dia{cursor:pointer;}
+  .bloque.todo-el-dia .interior{padding-top:7px;}
+  .bloque.todo-el-dia .interior b{font-size:13px;letter-spacing:.04em;text-transform:uppercase;}
+  .bloque.todo-el-dia .interior small{display:block;opacity:1;font-weight:600;}
+  .bloque.todo-el-dia .repetido{position:absolute;left:0;right:0;text-align:center;pointer-events:none;
+    font-family:var(--fuente-tit);font-size:11px;font-weight:800;letter-spacing:.14em;
+    text-transform:uppercase;color:#a33225;opacity:.5;}
   /* Reuniones de media hora: sólo cabe la franja con el horario. */
   .bloque.corto{font-size:11.5px;}
   .bloque.corto .interior{padding:1px 7px 2px;}
@@ -874,7 +888,7 @@ function pintarSalas() {
       '<span><i style="background:#7d8a97"></i>Concluida</span>' +
       '<span><i style="background:repeating-linear-gradient(45deg,#fbeaea,#fbeaea 5px,#f4d6d4 5px,#f4d6d4 10px)"></i>Sala bloqueada</span>' +
       '<span>Toca un bloque para ver el detalle.</span></div>' +
-      (estado.salas.some(sa => franjasOcupadas(sa.id, estado.fecha).length)
+      (estado.salas.some(sa => bloqueoDeDia(sa.id, estado.fecha) || franjasOcupadas(sa.id, estado.fecha).length)
         ? ''
         : '<div class="aviso-caja" style="margin-top:12px">' + ic('check') +
           '<span>Ningún horario apartado ' + (estado.fecha === hoyMx() ? 'hoy' : 'ese día') +
@@ -906,7 +920,8 @@ function agendasHTML() {
   const cabeceras = estado.salas.map(sa => {
     const bl = bloqueoDeDia(sa.id, estado.fecha);
     return '<div class="cab-sala">' + esc(sa.nombre) +
-      '<small>' + (bl ? 'No disponible' : esc(sa.capacidad) + ' lugares') + '</small></div>';
+      '<small' + (bl ? ' class="bloqueada"' : '') + '>' +
+      (bl ? 'No disponible' : esc(sa.capacidad) + ' lugares') + '</small></div>';
   }).join('');
   return '<div class="agendas-scroll"><div class="agendas" style="--salas:' + estado.salas.length + '">' +
     '<div class="cab-hora"></div>' + cabeceras + horas + estado.salas.map(sa => agendaHTML(sa.id)).join('') +
@@ -918,6 +933,20 @@ function agendaHTML(salaId) {
   for (let h = HORA_MIN; h <= HORA_MAX; h++) {
     html += '<div class="linea" style="top:' + ((h - HORA_MIN) * 60 / total * 100) + '%"></div>';
     if (h < HORA_MAX) html += '<div class="linea media" style="top:' + (((h - HORA_MIN) * 60 + 30) / total * 100) + '%"></div>';
+  }
+  // Bloqueo de todo el día: tapa la columna de arriba abajo, antes que nada, para
+  // que las reuniones que el administrador haya dejado encima se sigan viendo.
+  const blDia = bloqueoDeDia(salaId, estado.fecha);
+  if (blDia) {
+    let marcas = '';
+    for (let m = 180; m < total; m += 180) marcas += '<span class="repetido" style="top:' + (m / total * 100) + '%">No disponible</span>';
+    html += '<button class="bloque bloqueo todo-el-dia" data-res="bloqueo:' + esc(blDia.id) + '"' +
+      ' title="' + esc('Sala no disponible todo el día' + (blDia.motivo ? ' · ' + blDia.motivo : '')) + '"' +
+      ' style="top:0;height:calc(100% - 2px);left:6px;right:6px">' +
+      '<span class="franja">Todo el día · ' + aHora(HORA_MIN * 60) + ' – ' + aHora(HORA_MAX * 60) + '</span>' +
+      '<span class="interior"><b>' + esc(blDia.descripcion || 'Sala no disponible') + '</b>' +
+      (blDia.motivo ? '<small>' + esc(blDia.motivo) + '</small>' : '') + '</span>' +
+      marcas + '</button>';
   }
   const items = estado.reservaciones
     .filter(r => r.sala_id === salaId && r.fecha === estado.fecha && OCUPAN.indexOf(r.estatus) !== -1)
@@ -967,9 +996,12 @@ const scrollAgendas = { manual: false, pos: 0, programando: false, t: null };
 // Minuto de la primera cosa apartada en el día que se está viendo, o null si no hay nada.
 function primeraOcupacion(fecha) {
   let min = null;
-  estado.salas.forEach(sa => franjasOcupadas(sa.id, fecha).forEach(f => {
-    if (min === null || f.ini < min) min = f.ini;
-  }));
+  estado.salas.forEach(sa => {
+    // Un bloqueo de todo el día empieza a la hora de apertura: así el letrero
+    // queda a la vista en cuanto se abre el día.
+    if (bloqueoDeDia(sa.id, fecha)) min = HORA_MIN * 60;
+    franjasOcupadas(sa.id, fecha).forEach(f => { if (min === null || f.ini < min) min = f.ini; });
+  });
   return min;
 }
 function posicionPorHora(cont) {
