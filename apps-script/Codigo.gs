@@ -70,6 +70,11 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 // "Áreas" → "areas", "Sala_ID" → "sala_id"
+// La misma regla que en la página: para que un texto cuente tiene que traer al
+// menos dos letras o números. Así no se cuela un punto como nombre de proyecto.
+function esTexto_(v) {
+  return String(v == null ? '' : v).replace(/[^0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '').length >= 2;
+}
 function norm_(s) {
   return String(s == null ? '' : s).trim().toLowerCase()
     .replace(/[áàä]/g, 'a').replace(/[éèë]/g, 'e').replace(/[íìï]/g, 'i')
@@ -376,7 +381,9 @@ function revisarTraslape_(salaId, fecha, inicio, fin, excluirId) {
 // Si un valor nuevo no está en el catálogo, se agrega para que aparezca la próxima vez.
 function aprender_(llave, nombre) {
   var n = String(nombre || '').trim();
-  if (!n) return;
+  // Sin esto, cualquier cosa que alguien escriba en "Otro" se le queda en el menú
+  // a todo mundo; así se coló un punto en la lista de proyectos.
+  if (!n || !esTexto_(n)) return;
   var existe = leerLista_(llave).some(function (x) { return norm_(x.nombre) === norm_(n); });
   if (!existe) escribir_(llave, { id: slug_(n) + String(Date.now()).slice(-4), nombre: n });
 }
@@ -419,6 +426,10 @@ function accionSolicitar_(d) {
   var fecha = fecha_(d.fecha), inicio = hora_(d.inicio), fin = hora_(d.fin);
   var nombre = String(d.nombre || '').trim(), tema = String(d.tema || d.asunto || '').trim();
   if (!sala || !fecha || !inicio || !fin || !nombre || !tema) throw new Error('Faltan datos de la solicitud.');
+  if (!esTexto_(nombre)) throw new Error('Escribe tu nombre completo.');
+  if (!esTexto_(tema)) throw new Error('Escribe de qué trata la reunión.');
+  if (!esTexto_(d.area)) throw new Error('Escribe el área con todas sus letras.');
+  if (!esTexto_(d.proyecto)) throw new Error('Escribe el nombre del proyecto con todas sus letras.');
   if (!leerSalas_().some(function (s) { return s.id === sala; })) throw new Error('Esa sala no existe.');
   if (fecha < hoy_()) throw new Error('Esa fecha ya pasó.');
   if (aMin_(inicio) === null || aMin_(fin) === null || aMin_(inicio) >= aMin_(fin)) throw new Error('El horario de término debe ser después del de inicio.');

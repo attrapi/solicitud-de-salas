@@ -537,6 +537,13 @@ function aviso(texto) {
   a.textContent = texto; a.style.display = 'block';
   clearTimeout(aviso.t); aviso.t = setTimeout(() => { a.style.display = 'none'; }, 5000);
 }
+// Alguien apuntó un punto como proyecto y, como los catálogos aprenden solos, ese
+// punto se le quedó en el menú a todo mundo. Para que valga, el texto tiene que
+// traer al menos dos letras o números: así pasan "SA", "L12" o "DPAC", pero no
+// ".", "-", "x" ni un espacio.
+function esTexto(v) {
+  return String(v == null ? '' : v).replace(/[^0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '').length >= 2;
+}
 function unicos(lista) {
   const vistos = {}, out = [];
   lista.forEach(v => { const t = String(v || '').trim(); if (t && !vistos[t.toLowerCase()]) { vistos[t.toLowerCase()] = 1; out.push(t); } });
@@ -591,7 +598,8 @@ function normBloqueo(b) {
   };
 }
 function listaNombres(lista, respaldo) {
-  const nombres = unicos((lista || []).map(x => (typeof x === 'string' ? x : (x && x.nombre) || '')));
+  // El filtro también limpia el menú de lo que se haya guardado antes de esta revisión.
+  const nombres = unicos((lista || []).map(x => (typeof x === 'string' ? x : (x && x.nombre) || ''))).filter(esTexto);
   return nombres.length ? nombres : (respaldo || []).slice();
 }
 async function cargar() {
@@ -782,7 +790,7 @@ function selectConOtro(nombre, etiqueta, opciones, valor, requerido) {
     opciones.map(o => '<option value="' + esc(o) + '"' + (o === valor ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
     '<option value="__otro__"' + (esOtro ? ' selected' : '') + '>Otro (especificar)</option></select>' +
     '<div id="otro-' + nombre + '"' + (esOtro ? '' : ' style="display:none"') + ' class="campo" style="margin-top:8px">' +
-    '<input name="' + nombre + 'Otro" value="' + esc(esOtro ? valor : '') + '" maxlength="90" placeholder="Escríbelo aquí y se agrega a la lista">' +
+    '<input name="' + nombre + 'Otro" value="' + esc(esOtro ? valor : '') + '" maxlength="90" placeholder="Escríbelo completo; se agrega a la lista de todos">' +
     '</div></div>';
 }
 function valorConOtro(form, nombre) {
@@ -1165,7 +1173,12 @@ async function enviarSolicitud(form) {
   const d = Object.fromEntries(new FormData(form).entries());
   const area = valorConOtro(form, 'area'), proyecto = valorConOtro(form, 'proyecto');
   if (!area) return falla('Falta indicar el área.');
+  if (!esTexto(area)) return falla('Escribe el área con todas sus letras; un punto o una sola letra no sirven para identificarla.');
   if (!proyecto) return falla('Falta indicar el proyecto.');
+  if (!esTexto(proyecto)) return falla('Escribe el nombre del proyecto con todas sus letras; un punto o una sola letra no sirven para identificarlo.');
+  if (!esTexto(d.nombre)) return falla('Escribe tu nombre completo.');
+  if (!esTexto(d.tema)) return falla('Escribe de qué trata la reunión; con un punto o una letra nadie va a saber de qué es.');
+  if (!esTexto(d.participantes)) return falla('Escribe quiénes van a asistir.');
   if (d.fecha < hoyMx()) return falla('Esta fecha ya no está disponible. Elige el día de hoy o una fecha próxima.');
   const i = toMin(d.inicio), f = toMin(d.fin);
   if (i === null || f === null) return falla('Falta elegir el horario de inicio y de término.');
