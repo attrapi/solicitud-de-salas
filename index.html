@@ -197,11 +197,28 @@
     .agendas{gap:8px;grid-template-columns:40px repeat(var(--salas,1),minmax(108px,1fr));}
     .col-horas span{right:4px;font-size:10.5px;}
     .cab-sala{font-size:13.5px;}
-    .bloque{font-size:11.5px;padding:4px 6px;}
+    .bloque{font-size:11.5px;}
+    .bloque .franja{padding:2px 5px;font-size:10.5px;}
+    .bloque .interior{padding:3px 5px 4px;}
   }
   .linea{position:absolute;left:0;right:0;border-top:1px solid #eceef2;}
-  .bloque{position:absolute;border-radius:5px;padding:5px 8px;font-size:12.5px;overflow:hidden;cursor:pointer;border:0;text-align:left;line-height:1.3;font-family:inherit;}
-  .bloque strong{display:block;font-family:var(--mono);font-size:11.5px;}
+  /* Raya tenue a la media hora, para ubicar mejor dónde cae cada bloque. */
+  .linea.media{border-top:1px dotted #e6e9ee;}
+  /* Cada reunión lleva arriba una franja oscura con la hora de inicio y de término:
+     así se lee de un vistazo entre qué horas quedó apartada la sala. */
+  .bloque{position:absolute;border-radius:6px;overflow:hidden;cursor:pointer;border:0;text-align:left;
+    line-height:1.25;font-family:inherit;font-size:12.5px;display:flex;flex-direction:column;
+    box-shadow:0 1px 5px rgba(20,5,12,.2);}
+  .bloque .franja{flex:0 0 auto;padding:3px 7px;font-family:var(--mono);font-size:11.5px;font-weight:700;
+    letter-spacing:.02em;background:rgba(0,0,0,.28);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .bloque .interior{padding:4px 7px 5px;overflow:hidden;}
+  .bloque .interior b{display:block;font-weight:700;}
+  .bloque .interior small{display:block;font-size:11.5px;opacity:.85;}
+  .bloque.pendiente .franja,.bloque.bloqueo .franja{background:rgba(0,0,0,.13);}
+  /* Reuniones de media hora: sólo cabe la franja con el horario. */
+  .bloque.corto{font-size:11.5px;}
+  .bloque.corto .interior{padding:1px 7px 2px;}
+  .bloque.corto .interior small{display:none;}
   .bloque.aceptada{background:var(--vino);color:#fff;}
   .bloque.en_curso{background:var(--st-curso);color:#fff;}
   .bloque.concluida{background:#7d8a97;color:#fff;}
@@ -209,9 +226,15 @@
   .bloque.bloqueo{background:repeating-linear-gradient(45deg,#fbeaea,#fbeaea 8px,#f4d6d4 8px,#f4d6d4 16px);color:#8d2e22;border:1px dashed #c0392b;}
   /* Línea de la hora actual */
   .ahora{position:absolute;left:0;right:0;z-index:3;border-top:2px solid #c0392b;pointer-events:none;}
-  .ahora::before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:#c0392b;}
+  .ahora::before{content:'';position:absolute;left:0;top:-4px;width:8px;height:8px;border-radius:50%;background:#c0392b;}
   .marca-ahora{position:absolute;right:8px;transform:translateY(-50%);font-size:10.5px;font-weight:800;
     color:#c0392b;font-family:var(--mono);background:var(--surface);padding:1px 2px;}
+  /* Navegación de día del panel de horarios. */
+  .nav-dia{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .nav-dia input[type=date]{padding:7px 9px;border:1.5px solid var(--borde);border-radius:4px;font-size:13px;
+    background:#fbfcfd;color:var(--texto);font-family:inherit;}
+  .nav-dia .btn{padding:7px 10px;}
+  .nav-dia .btn .icono{width:15px;height:15px;}
   .leyenda{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--suave);margin-top:14px;}
   .leyenda i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:6px;vertical-align:-2px;}
 
@@ -436,6 +459,13 @@ function minutosAhoraMx() {
 function primerBloqueDe(fecha) {
   if (fecha !== hoyMx()) return null;
   return Math.floor(minutosAhoraMx() / PASO) * PASO;
+}
+// Suma (o resta) días a una fecha ISO sin salirse del calendario.
+function sumarDias(iso, n) {
+  const p = String(iso || '').split('-');
+  if (p.length !== 3) return iso;
+  const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + n);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function fmtFecha(iso) {
   const p = String(iso || '').split('-');
@@ -691,17 +721,44 @@ function conflictos(res) {
   });
   return out;
 }
+// Lo contrario de franjasOcupadas: los ratos en que la sala sí está libre.
+function huecosLibres(ocupadas, minimo) {
+  const tope = HORA_MAX * 60;
+  let c = Math.max(HORA_MIN * 60, (minimo === null || minimo === undefined) ? HORA_MIN * 60 : minimo);
+  const out = [];
+  ocupadas.slice().sort((a, b) => a.ini - b.ini).forEach(f => {
+    if (f.ini > c) out.push({ ini: c, fin: Math.min(f.ini, tope) });
+    c = Math.max(c, f.fin);
+  });
+  if (c < tope) out.push({ ini: c, fin: tope });
+  return out.filter(h => h.fin - h.ini >= PASO);
+}
 function horaOcupadaInicio(ocupadas, m) { return ocupadas.some(f => m >= f.ini && m < f.fin); }
 function horaOcupadaFin(ocupadas, m) { return ocupadas.some(f => m > f.ini && m <= f.fin); }
+// Menús de inicio y término. Tachar sólo las medias horas que caen DENTRO de algo
+// ya apartado no bastaba: se podía elegir un rango que brincara por encima de una
+// reunión (10:00–13:00 sobre una de 11:00–12:30). Por eso, en cuanto hay inicio
+// elegido, el término se corta justo donde empieza la siguiente reunión.
 function opcionesHorario(ocupadas, seleccionInicio, seleccionFin, minimo) {
+  const mIni = toMin(seleccionInicio);
+  let tope = HORA_MAX * 60;
+  if (mIni !== null) {
+    ocupadas.forEach(f => { if (f.ini >= mIni && f.ini < tope) tope = f.ini; });
+    tope = Math.max(tope, mIni + PASO);   // siempre queda al menos media hora que elegir
+  }
   let ini = '<option value="">Selecciona…</option>', fin = '<option value="">Selecciona…</option>';
+  const opcion = (v, dis, nota, sel) => '<option value="' + v + '"' + (dis ? ' disabled' : '') +
+    (sel ? ' selected' : '') + '>' + v + nota + '</option>';
   for (let m = HORA_MIN * 60; m <= HORA_MAX * 60; m += PASO) {
     const v = aHora(m);
     const pasoI = minimo !== null && minimo !== undefined && m < minimo;
     const pasoF = minimo !== null && minimo !== undefined && m <= minimo;
     const oi = horaOcupadaInicio(ocupadas, m), of = horaOcupadaFin(ocupadas, m);
-    ini += '<option value="' + v + '"' + (oi || pasoI ? ' disabled' : '') + (v === seleccionInicio ? ' selected' : '') + '>' + v + (pasoI ? ' — no disponible' : oi ? ' — ocupado' : '') + '</option>';
-    fin += '<option value="' + v + '"' + (of || pasoF ? ' disabled' : '') + (v === seleccionFin ? ' selected' : '') + '>' + v + (pasoF ? ' — no disponible' : of ? ' — ocupado' : '') + '</option>';
+    const sinSitio = m >= HORA_MAX * 60;            // nada puede empezar a la hora de cierre
+    const antes = mIni !== null && m <= mIni;       // el término tiene que ir después del inicio
+    const cruza = mIni !== null && m > tope;        // se pasaría por encima de otra reunión
+    ini += opcion(v, oi || pasoI || sinSitio, pasoI || sinSitio ? ' — no disponible' : oi ? ' — ocupado' : '', v === seleccionInicio);
+    fin += opcion(v, of || pasoF || antes || cruza, pasoF ? ' — no disponible' : (of || cruza) ? ' — ocupado' : '', v === seleccionFin);
   }
   return { ini: ini, fin: fin };
 }
@@ -774,9 +831,10 @@ function pintarSalas() {
   estado.salas.forEach(s => {
     const delDia = estado.reservaciones.filter(r => r.sala_id === s.id && r.fecha === estado.fecha && OCUPAN.indexOf(r.estatus) !== -1);
     const bl = bloqueoDeDia(s.id, estado.fecha);
-    const insignia = bl ? '<span class="insignia ocupada">No disponible hoy</span>'
+    const esHoy = estado.fecha === hoyMx();
+    const insignia = bl ? '<span class="insignia ocupada">No disponible' + (esHoy ? ' hoy' : '') + '</span>'
       : delDia.length ? '<span class="insignia ocupada">' + delDia.length + (delDia.length === 1 ? ' reunión' : ' reuniones') + '</span>'
-      : '<span class="insignia libre">Libre</span>';
+      : '<span class="insignia libre">Libre' + (esHoy ? '' : ' ese día') + '</span>';
     html += '<a class="tarjeta" href="?solicitud=1&sala=' + encodeURIComponent(s.id) + '&fecha=' + esc(estado.fecha) + '">' +
       '<div class="cartel">' +
       (FOTOS[s.id] ? '<img class="foto" src="' + esc(FOTOS[s.id]) + '" alt="Foto de la ' + esc(s.nombre) + '" loading="lazy" onerror="fotoFalla(this)"><span class="velo"></span>' : '') +
@@ -791,14 +849,29 @@ function pintarSalas() {
   if (estado.salas.length) {
     html += '<div class="panel" style="margin-top:18px">' +
       '<div class="barra-herr"><div><h3>Horarios salas</h3>' +
-      '<div class="desc" style="margin:0">' + esc(fechaLarga(estado.fecha)) + '</div></div></div>' +
+      '<div class="desc" style="margin:0">' + esc(fechaLarga(estado.fecha)) +
+      (estado.fecha === hoyMx() ? ' · hoy' : '') + '</div></div>' +
+      // Antes sólo se veía el día de hoy, así que las reuniones de los próximos días
+      // no aparecían por ningún lado. Con esta barra se puede recorrer el calendario.
+      '<div class="nav-dia">' +
+      '<button type="button" class="btn" data-dia="-1" title="Día anterior" aria-label="Día anterior">' + ic('flecha') + '</button>' +
+      '<input type="date" id="fecha-agenda" aria-label="Día que se muestra" value="' + esc(estado.fecha) + '">' +
+      '<button type="button" class="btn" data-dia="1" title="Día siguiente" aria-label="Día siguiente">' + ic('flechaDer') + '</button>' +
+      (estado.fecha === hoyMx() ? '' : '<button type="button" class="btn btn-claro" data-dia="hoy">Hoy</button>') +
+      '</div></div>' +
       agendasHTML() +
       '<div class="leyenda">' +
       '<span><i style="background:var(--vino)"></i>Confirmada</span>' +
       '<span><i style="background:var(--st-curso)"></i>En curso</span>' +
       '<span><i style="background:#7d8a97"></i>Concluida</span>' +
       '<span><i style="background:repeating-linear-gradient(45deg,#fbeaea,#fbeaea 5px,#f4d6d4 5px,#f4d6d4 10px)"></i>Sala bloqueada</span>' +
-      '<span>Toca un bloque para ver el detalle.</span></div></div>';
+      '<span>Toca un bloque para ver el detalle.</span></div>' +
+      (estado.salas.some(sa => franjasOcupadas(sa.id, estado.fecha).length)
+        ? ''
+        : '<div class="aviso-caja" style="margin-top:12px">' + ic('check') +
+          '<span>Ningún horario apartado ' + (estado.fecha === hoyMx() ? 'hoy' : 'ese día') +
+          ': las ' + (estado.salas.length === 1 ? 'sala está libre' : estado.salas.length + ' salas están libres') + ' de ' + HORA_MIN + ':00 a ' + HORA_MAX + ':00.</span></div>') +
+      '</div>';
   }
   html += '</main>';
   document.getElementById('raiz').innerHTML = html;
@@ -836,6 +909,7 @@ function agendaHTML(salaId) {
   let html = '<div class="agenda">';
   for (let h = HORA_MIN; h <= HORA_MAX; h++) {
     html += '<div class="linea" style="top:' + ((h - HORA_MIN) * 60 / total * 100) + '%"></div>';
+    if (h < HORA_MAX) html += '<div class="linea media" style="top:' + (((h - HORA_MIN) * 60 + 30) / total * 100) + '%"></div>';
   }
   const items = estado.reservaciones
     .filter(r => r.sala_id === salaId && r.fecha === estado.fecha && OCUPAN.indexOf(r.estatus) !== -1)
@@ -859,9 +933,17 @@ function agendaHTML(salaId) {
     const ini = Math.max(i - HORA_MIN * 60, 0);
     const fin = Math.min((f === null ? i + PASO : f) - HORA_MIN * 60, total);
     if (fin <= ini) return;
-    html += '<button class="bloque ' + esc(r.clase) + '" data-res="' + esc(r.id) + '" style="top:' + (ini / total * 100) + '%;' +
+    // El horario va en una franja aparte, arriba del bloque, para que se distinga
+    // de un vistazo desde qué hora y hasta qué hora está apartada la sala.
+    const rango = aHora(i) + ' – ' + aHora(f === null ? i + PASO : f);
+    const corto = (fin - ini) < 50;
+    html += '<button class="bloque ' + esc(r.clase) + (corto ? ' corto' : '') + '" data-res="' + esc(r.id) + '"' +
+      ' title="' + esc(rango + ' · ' + r.t1 + (r.t2 ? ' · ' + r.t2 : '')) + '"' +
+      ' style="top:' + (ini / total * 100) + '%;' +
       'height:calc(' + ((fin - ini) / total * 100) + '% - 2px);left:calc(' + (r._col / cols * 100) + '% + 6px);width:calc(' + (100 / cols) + '% - 12px)">' +
-      '<strong>' + esc(r.inicio) + '–' + esc(r.fin) + '</strong>' + esc(r.t1) + (r.t2 ? '<br>' + esc(r.t2) : '') + '</button>';
+      '<span class="franja">' + esc(rango) + '</span>' +
+      '<span class="interior"><b>' + esc(r.t1) + '</b>' + (r.t2 ? '<small>' + esc(r.t2) + '</small>' : '') + '</span>' +
+      '</button>';
   });
   if (estado.fecha === hoyMx()) {
     const m = minutosAhoraMx() - HORA_MIN * 60;
@@ -874,13 +956,34 @@ function agendaHTML(salaId) {
    se va recorriendo solo. Si alguien lo mueve a mano, se respeta su posición y
    dos minutos después vuelve a seguir la hora. */
 const scrollAgendas = { manual: false, pos: 0, programando: false, t: null };
+// Minuto de la primera cosa apartada en el día que se está viendo, o null si no hay nada.
+function primeraOcupacion(fecha) {
+  let min = null;
+  estado.salas.forEach(sa => franjasOcupadas(sa.id, fecha).forEach(f => {
+    if (min === null || f.ini < min) min = f.ini;
+  }));
+  return min;
+}
 function posicionPorHora(cont) {
-  if (estado.fecha !== hoyMx()) return 0;
   const cuerpo = cont.querySelector('.agenda'), cab = cont.querySelector('.cab-sala');
   if (!cuerpo) return 0;
   const total = (HORA_MAX - HORA_MIN) * 60;
-  const desde = Math.min(Math.max(minutosAhoraMx() - 60 - HORA_MIN * 60, 0), total);
-  return Math.max(cuerpo.offsetTop - (cab ? cab.offsetHeight : 0) + (desde / total) * cuerpo.offsetHeight, 0);
+  // Hoy se asoma una hora antes de la actual; otro día, un poco antes de la primera reunión.
+  let desde;
+  if (estado.fecha === hoyMx()) desde = minutosAhoraMx() - 60 - HORA_MIN * 60;
+  else {
+    const primera = primeraOcupacion(estado.fecha);
+    if (primera === null) return 0;
+    desde = primera - 30 - HORA_MIN * 60;
+  }
+  desde = Math.min(Math.max(desde, 0), total);
+  // Dónde empieza la rejilla DENTRO del marco que se recorre. offsetTop no servía:
+  // como ningún padre está posicionado, se medía desde el principio de la página
+  // (unos 600 px) y el resultado se pasaba del tope, así que el panel se iba
+  // siempre hasta el final del día.
+  const arriba = cuerpo.getBoundingClientRect().top - cont.getBoundingClientRect().top + cont.scrollTop;
+  const alto = cuerpo.offsetHeight || 720;
+  return Math.max(arriba - (cab ? cab.offsetHeight : 0) + (desde / total) * alto, 0);
 }
 function acomodarAgendas() {
   const cont = document.querySelector('.agendas-scroll');
@@ -1024,23 +1127,34 @@ function actualizarDisponibilidad() {
     return;
   }
   const ocupadas = franjasOcupadas(salaId, fecha);
+  const minimoDia = primerBloqueDe(fecha);
   if (ocupadas.length) {
+    const libres = huecosLibres(ocupadas, minimoDia);
     wrap.style.display = '';
     caja.className = 'aviso-caja';
     caja.innerHTML = ic('reloj') + '<span><b>Horarios ya ocupados en esta sala, en esta fecha:</b><br>' +
-      ocupadas.map(f => aHora(f.ini) + ' – ' + aHora(f.fin) + (f.bloqueo ? ' (bloqueado)' : ' (ya reservado)')).join(' · ') + '</span>';
+      ocupadas.map(f => aHora(f.ini) + ' – ' + aHora(f.fin) + (f.bloqueo ? ' (bloqueado)' : ' (ya reservado)')).join(' · ') +
+      (libres.length
+        ? '<br><b>Queda libre:</b> ' + libres.map(h => aHora(h.ini) + ' – ' + aHora(h.fin)).join(' · ')
+        : '<br><b>Ya no queda ningún hueco ese día.</b> Elige otra fecha o sala.') + '</span>';
   } else {
     wrap.style.display = '';
     caja.className = 'aviso-caja';
     caja.innerHTML = ic('check') + '<span>La sala está libre todo el día en esa fecha.</span>';
   }
-  const minimo = primerBloqueDe(fecha);
+  const minimo = minimoDia;   // mismo valor, con nombre corto para lo que sigue
   if (minimo !== null && minimo > HORA_MAX * 60 - PASO) {
     caja.className = 'aviso-caja alerta';
     caja.innerHTML = ic('reloj') + '<span>Por hoy ya no quedan horarios disponibles (se atiende hasta las ' + HORA_MAX + ':00). Elige otra fecha.</span>';
   }
   const ops = opcionesHorario(ocupadas, selI.value, selF.value, minimo);
   selI.innerHTML = ops.ini; selF.innerHTML = ops.fin;
+  // Si lo que estaba elegido se acaba de ocupar (o ya no cabe con el inicio nuevo),
+  // se suelta en lugar de dejarlo puesto en una opción tachada.
+  [selI, selF].forEach(sel => {
+    const o = sel.selectedOptions && sel.selectedOptions[0];
+    if (o && o.disabled) sel.value = '';
+  });
 }
 
 async function enviarSolicitud(form) {
@@ -1515,6 +1629,13 @@ document.addEventListener('click', async e => {
     document.getElementById('modal').innerHTML = ''; return;
   }
   // --- vista pública ---
+  const flechaDia = boton('data-dia');
+  if (flechaDia) {
+    const paso = flechaDia.getAttribute('data-dia');
+    estado.fecha = paso === 'hoy' ? hoyMx() : sumarDias(estado.fecha, Number(paso));
+    scrollAgendas.manual = false;   // el día nuevo se vuelve a acomodar solo
+    pintarSalas(); return;
+  }
   const bloque = boton('data-res');
   if (bloque) { modalDetalle(bloque.getAttribute('data-res')); return; }
 
@@ -1680,8 +1801,15 @@ document.addEventListener('change', async e => {
     if (caja) caja.style.display = t.value === '__otro__' ? '' : 'none';
     return;
   }
-  // formulario público
-  if (t.form && t.form.getAttribute('id') === 'formSolicitud' && (t.name === 'sala_id' || t.name === 'fecha' || t.name === 'num_participantes')) { actualizarDisponibilidad(); return; }
+  // día que se muestra en el panel de horarios
+  if (t.id === 'fecha-agenda') {
+    if (t.value) { estado.fecha = t.value; scrollAgendas.manual = false; pintarSalas(); }
+    return;
+  }
+  // formulario público ('inicio' también: al cambiarlo se recalcula hasta dónde
+  // se puede estirar el término sin encimarse con la siguiente reunión)
+  if (t.form && t.form.getAttribute('id') === 'formSolicitud' &&
+      (t.name === 'sala_id' || t.name === 'fecha' || t.name === 'num_participantes' || t.name === 'inicio')) { actualizarDisponibilidad(); return; }
   // formulario del panel
   if (t.form && t.form.getAttribute('id') === 'formReservacion' && (t.name === 'sala_id' || t.name === 'fecha')) { actualizarHorarioAdmin(); return; }
   // estatus desde el tablero
@@ -1914,6 +2042,16 @@ function ocupadoEscribiendo() {
 
   // Refresco automático: la pantalla de proyección cada 20 s, lo demás cada minuto.
   setInterval(async () => {
+    // En el formulario antes no se refrescaba nada: si alguien lo dejaba abierto un
+    // rato, los horarios ocupados se quedaban viejos y el choque sólo salía al enviar.
+    // Ahora sí se vuelven a pedir los datos, pero sólo se repintan los menús de hora:
+    // lo que la persona lleva escrito no se toca.
+    if (VISTA === 'solicitud') {
+      const a = document.activeElement;
+      if (a && (a.id === 'sel-inicio' || a.id === 'sel-fin')) return;
+      try { await cargar(); actualizarDisponibilidad(); } catch (x) {}
+      return;
+    }
     if (ocupadoEscribiendo()) return;
     try { await cargar(); pintar(); } catch (x) {}
   }, VISTA === 'tablero' ? 20000 : 60000);
