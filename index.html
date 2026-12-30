@@ -186,17 +186,33 @@
      sigan leyendo; si ya no caben, la agenda se recorre de lado. */
   .agendas{display:grid;gap:12px;grid-template-columns:52px repeat(var(--salas,1),minmax(130px,1fr));}
   .cab-sala, .cab-hora{position:sticky;top:0;z-index:6;background:var(--surface);}
+  .cab-hora{left:0;z-index:7;}
   .cab-sala{font-family:var(--fuente-tit);font-size:15px;font-weight:800;color:var(--vino);
     letter-spacing:.02em;padding:0 0 8px;border-bottom:2px solid var(--borde);text-align:center;}
   .cab-sala small{display:block;font-family:var(--fuente);font-size:11px;font-weight:600;color:var(--tenue);
     letter-spacing:.04em;text-transform:uppercase;margin-top:2px;}
   .cab-sala small.bloqueada{display:inline-block;margin-top:4px;background:#fdeceb;color:#a33225;
     font-weight:800;border-radius:999px;padding:3px 10px;letter-spacing:.06em;}
-  .col-horas{position:relative;height:720px;}
+  /* La columna de horas se queda pegada a la izquierda. En el celular la agenda se
+     recorre de lado y, sin esto, al moverse uno ya no sabía a qué hora caía cada
+     bloque. No se puede con position:sticky (dentro de una rejilla sólo se mueve
+     en su propia columna), así que la recorre el guion. La sombra plana le pinta
+     el hueco de al lado del color del panel, para que los bloques no se asomen
+     por ahí al pasar debajo. */
+  .col-horas{position:relative;z-index:5;height:720px;background:var(--surface);
+    box-shadow:8px 0 0 var(--surface);will-change:transform;}
   .col-horas span{position:absolute;right:8px;transform:translateY(-50%);font-size:11.5px;color:var(--tenue);font-family:var(--mono);}
   .agenda{position:relative;height:720px;border-left:1px solid var(--borde);}
+  /* Aviso de que la agenda se recorre de lado: sólo aparece en pantallas chicas,
+     donde no caben todas las salas y no hay barra de scroll a la vista. */
+  .pista-lado{display:none;align-items:center;gap:6px;font-size:11.5px;font-weight:700;
+    color:var(--tenue);letter-spacing:.02em;margin:0 0 7px;}
+  .pista-lado .icono{width:13px;height:13px;}
   @media (max-width:620px){
-    .agendas{gap:8px;grid-template-columns:40px repeat(var(--salas,1),minmax(108px,1fr));}
+    /* Columnas anchas: con 108 px el letrero del horario se cortaba. Ahora se ve una
+       sala a la vez y se asoma la siguiente, para que se note que hay más de lado. */
+    .agendas{gap:8px;grid-template-columns:40px repeat(var(--salas,1),minmax(min(62vw,240px),1fr));}
+    .pista-lado{display:flex;}
     .col-horas span{right:4px;font-size:10.5px;}
     .cab-sala{font-size:13.5px;}
     .bloque{font-size:11.5px;}
@@ -292,7 +308,9 @@
   .celda.gestion select{border:1.5px solid var(--borde);border-radius:var(--radio-sm);padding:6px 8px;font-size:12px;background:#fbfcfd;max-width:100%;}
   .vacio{padding:34px 14px;text-align:center;color:var(--tenue);font-size:13px;grid-column:1/-1;}
   @media (max-width:900px){
-    .fila{grid-template-columns:1fr;gap:2px;padding:10px 0;}
+    /* La regla de .con-gestion pesa más que ésta, así que en el panel las filas se
+       quedaban con sus siete columnas y la página se iba de lado en el celular. */
+    .fila,.tablero-marco.con-gestion .fila{grid-template-columns:1fr;gap:2px;padding:10px 0;}
     .fila.encabezado{display:none;}
     .celda{padding:4px 14px;}
     .celda::before{content:attr(data-et);display:block;font-family:var(--fuente);font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--tenue);margin-bottom:2px;}
@@ -923,7 +941,9 @@ function agendasHTML() {
       '<small' + (bl ? ' class="bloqueada"' : '') + '>' +
       (bl ? 'No disponible' : esc(sa.capacidad) + ' lugares') + '</small></div>';
   }).join('');
-  return '<div class="agendas-scroll"><div class="agendas" style="--salas:' + estado.salas.length + '">' +
+  const pista = estado.salas.length > 1
+    ? '<div class="pista-lado">' + ic('flechaDer') + 'Desliza de lado para ver las demás salas</div>' : '';
+  return pista + '<div class="agendas-scroll"><div class="agendas" style="--salas:' + estado.salas.length + '">' +
     '<div class="cab-hora"></div>' + cabeceras + horas + estado.salas.map(sa => agendaHTML(sa.id)).join('') +
     '</div></div>';
 }
@@ -992,7 +1012,7 @@ function agendaHTML(salaId) {
 /* El panel de horarios sigue el reloj: se acomoda una hora antes de la actual y
    se va recorriendo solo. Si alguien lo mueve a mano, se respeta su posición y
    dos minutos después vuelve a seguir la hora. */
-const scrollAgendas = { manual: false, pos: 0, programando: false, t: null };
+const scrollAgendas = { manual: false, pos: 0, posX: 0, programando: false, t: null };
 // Minuto de la primera cosa apartada en el día que se está viendo, o null si no hay nada.
 function primeraOcupacion(fecha) {
   let min = null;
@@ -1025,18 +1045,44 @@ function posicionPorHora(cont) {
   const alto = cuerpo.offsetHeight || 720;
   return Math.max(arriba - (cab ? cab.offsetHeight : 0) + (desde / total) * alto, 0);
 }
+// En el celular no caben las tres salas de lado a lado. Si la primera columna está
+// vacía y la reunión quedó en otra, la agenda se abre mostrando la sala que sí tiene
+// algo apartado, en lugar de una columna en blanco.
+function posicionPorSala(cont) {
+  if (cont.scrollWidth <= cont.clientWidth + 4) return 0;
+  let idx = -1;
+  estado.salas.forEach((sa, i) => {
+    if (idx < 0 && (bloqueoDeDia(sa.id, estado.fecha) || franjasOcupadas(sa.id, estado.fecha).length)) idx = i;
+  });
+  if (idx <= 0) return 0;
+  const col = cont.querySelectorAll('.agenda')[idx];
+  if (!col) return 0;
+  const horas = cont.querySelector('.col-horas');
+  const ancho = horas ? horas.getBoundingClientRect().width + 8 : 0;
+  return Math.max(col.getBoundingClientRect().left - cont.getBoundingClientRect().left + cont.scrollLeft - ancho, 0);
+}
 function acomodarAgendas() {
   const cont = document.querySelector('.agendas-scroll');
   if (!cont) return;
+  // La columna de horas y su esquina viajan con el scroll de lado, para que las
+  // horas se queden a la vista aunque uno se mueva a la tercera sala.
+  const pegados = [cont.querySelector('.col-horas'), cont.querySelector('.cab-hora')];
+  const pegarHoras = function () {
+    pegados.forEach(function (el) { if (el) el.style.transform = 'translateX(' + cont.scrollLeft + 'px)'; });
+  };
+  cont.addEventListener('scroll', pegarHoras, { passive: true });
   cont.addEventListener('scroll', function () {
     if (scrollAgendas.programando) return;
     scrollAgendas.manual = true;
     scrollAgendas.pos = cont.scrollTop;
+    scrollAgendas.posX = cont.scrollLeft;
     clearTimeout(scrollAgendas.t);
     scrollAgendas.t = setTimeout(function () { scrollAgendas.manual = false; }, 120000);
   }, { passive: true });
   scrollAgendas.programando = true;
   cont.scrollTop = scrollAgendas.manual ? scrollAgendas.pos : posicionPorHora(cont);
+  cont.scrollLeft = scrollAgendas.manual ? scrollAgendas.posX : posicionPorSala(cont);
+  pegarHoras();
   setTimeout(function () { scrollAgendas.programando = false; }, 80);
 }
 
